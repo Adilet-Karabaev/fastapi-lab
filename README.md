@@ -1,61 +1,85 @@
-# LeanStock Inventory Management API
+# FastAPI Lab - Inventory Backend
 
-LeanStock is a FastAPI backend for multi-tenant inventory management. It supports JWT authentication, refresh-token revocation, role-based access control, warehouse locations, product catalog management, stock transfer, order reservation/fulfillment, audit logs, rate limiting, and a scheduled dead-stock decay job.
+This is my backend project for an inventory management system. I built it with FastAPI and SQLModel. The main idea is simple: a company can have users, warehouses, products, stock records, orders, and audit logs.
 
-## Business Problem
+The most important part of the project is the inventory logic. For example, stock can be transferred from one warehouse location to another, and the backend checks that the user has access, the product matches, and there is enough available stock.
 
-Small warehouse operators often track stock manually across multiple locations. That creates overselling, missing audit trails, weak access control, and slow reconciliation. LeanStock centralizes warehouse stock, enforces tenant isolation, records inventory transactions, and exposes the system through documented API endpoints that can be demonstrated in Postman.
+## What I Implemented
 
-## Architecture
+- User registration and login
+- JWT access tokens
+- Refresh tokens
+- Logout with refresh token revocation
+- Protected endpoint for current user: `/api/auth/me`
+- Role-based access control
+- Tenants, which represent companies
+- Warehouse locations
+- Products
+- Inventory items
+- Stock adjustment
+- Stock transfer between warehouses
+- Orders with reservation and completion flow
+- Audit logs for important actions
+- Swagger documentation
+- Basic tests for auth, inventory, orders, RBAC, and business rules
 
-- **Framework:** FastAPI
-- **ORM:** SQLModel / SQLAlchemy only
-- **Database:** SQLite for local demo, PostgreSQL-compatible configuration for production
-- **Auth:** JWT access tokens plus persisted refresh-token hashes
-- **Authorization:** role-based dependencies per endpoint
-- **Rate limiting:** SlowAPI
-- **Background processing:** APScheduler dead-stock decay job; Redis URL is configured for production queue integration
-- **Docs:** Swagger UI at `/docs`, OpenAPI JSON at `/openapi.json`
+## Tech Stack
 
-## Core Workflows
+- FastAPI
+- SQLModel
+- SQLite for local development
+- JWT for authentication
+- SlowAPI for rate limiting
+- Pytest for tests
 
-1. **Auth lifecycle:** register, login, access protected route, refresh access token, logout.
-2. **Warehouse setup:** create tenant, location, product, and inventory item.
-3. **Inventory transfer:** move stock between warehouse locations with tenant checks, product validation, available-stock checks, and immutable inventory transactions.
-4. **Order flow:** create sales/purchase order, reserve stock, complete order, cancel order.
-5. **Audit flow:** inspect audit logs by entity, user, order, and summary.
-6. **Background job:** run dead-stock decay to update aged inventory discounts.
+## Project Structure
 
-## Local Setup
+The main files I work with are:
+
+- `main.py` - starts the FastAPI app and connects all routers
+- `config.py` - stores settings from environment variables
+- `database.py` - creates the database engine and sessions
+- `models.py` - contains SQLModel database models
+- `auth_utils.py` - password hashing, current user check, and role checks
+- `jwt_utils.py` - creates and verifies JWT tokens
+- `routers/auth.py` - register, login, refresh, logout, me
+- `routers/inventory.py` - stock adjustment, transfer, inventory history
+- `routers/orders.py` - order creation, reservation, completion, cancellation
+- `routers/products.py` - product endpoints
+- `routers/locations.py` - warehouse location endpoints
+- `routers/users.py` - user management
+- `routers/audit.py` - audit log endpoints
+
+## How To Run
+
+From the project folder:
 
 ```powershell
 cd C:\Users\adile\fastapi-lab
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-copy .env.example .env
 .\.venv\Scripts\python.exe -m uvicorn main:app --reload
 ```
 
-Open:
+Then open:
 
 ```text
 http://127.0.0.1:8000/docs
 ```
 
-## Tests
+## Environment
 
-```powershell
-cd C:\Users\adile\fastapi-lab
-.\.venv\Scripts\python.exe -m pytest -q
+The real `.env` file is not committed to GitHub. I included `.env.example` to show what variables are needed.
+
+For local testing I use:
+
+```text
+DATABASE_URL=sqlite:///./fastapi_lab.db
+SECRET_KEY=change-me
+FRONTEND_URL=http://127.0.0.1:5173
 ```
 
-## Postman Defense Flow
+## Main Demo Flow
 
-Import the prepared files from the Codex workspace:
-
-- `FastAPI_Lab_Oral_Defense.postman_collection.json`
-- `FastAPI_Lab_Local.postman_environment.json`
-
-Then show these tabs:
+For Postman defense I show this order:
 
 1. `POST /api/auth/register`
 2. `POST /api/auth/login`
@@ -63,17 +87,71 @@ Then show these tabs:
 4. `POST /api/auth/refresh`
 5. `POST /api/auth/logout`
 6. `POST /api/inventory/transfer`
-7. `POST /api/jobs/dead-stock-decay`
 
-Use `user@example.com` / `StrongPassword123` for the seeded local demo account.
+The login response gives two tokens:
 
-## Production Readiness Notes
+- `access_token` - used in `Authorization: Bearer <token>`
+- `refresh_token` - used to get a new access token or to logout
 
-The current local demo is suitable for pre-defense of auth, RBAC, inventory transfer, audit logging, and Swagger/Postman workflows. Before a real production deployment, fill real email provider credentials, run a PostgreSQL database, add a Redis-backed worker process, and apply Alembic migrations instead of relying on `SQLModel.metadata.create_all`.
+## Example Transfer Request
 
-## Known Gaps To Close Before Final Grading
+Endpoint:
 
-- Real email verification and password reset require SMTP/SendGrid credentials.
-- Redis-backed queue visibility is documented but not fully wired into a separate worker process.
-- Alembic migration scaffolding exists; generate real revision history before final submission.
-- Git must be installed locally and the repository pushed to GitHub.
+```text
+POST /api/inventory/transfer
+```
+
+Body:
+
+```json
+{
+  "source_inventory_id": 1,
+  "destination_location_id": 2,
+  "product_id": 1,
+  "quantity": 1,
+  "reason": "Defense demo transfer"
+}
+```
+
+This endpoint checks:
+
+- source inventory exists
+- destination warehouse exists
+- user belongs to the correct tenant
+- product id matches the source inventory
+- available stock is enough
+
+If everything is valid, it subtracts quantity from the source inventory and adds it to the destination inventory.
+
+## Tests
+
+Run tests with:
+
+```powershell
+cd C:\Users\adile\fastapi-lab
+.\.venv\Scripts\python.exe -m pytest test_leanstock.py tests -q
+```
+
+Current result:
+
+```text
+17 passed
+```
+
+## API Documentation
+
+FastAPI automatically generates Swagger docs:
+
+```text
+http://127.0.0.1:8000/docs
+```
+
+I also included:
+
+```text
+openapi.yaml
+```
+
+## Notes
+
+This version is ready for local demonstration with Postman. Some production features, like real email verification, full Redis worker queue, and complete Alembic migration history, are planned for the next stage.
