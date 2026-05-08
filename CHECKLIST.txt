@@ -1,0 +1,8 @@
+CHECKLIST
+
+[ ] I validated openapi.yaml in editor.swagger.io
+[ ] I ran SQL schema through a syntax checker
+[ ] All documents include clear section headers or are formatted as .txt
+[ ] I used FastAPI with SQLModel and PostgreSQL 15+ in the architecture
+[ ] I documented transactions and ACID for inventory/order operations
+[ ] I included tenant isolation, rate limiting, and audit log design

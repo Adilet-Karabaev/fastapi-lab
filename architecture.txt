@@ -1,0 +1,126 @@
+LeanStock Architecture Document
+
+1. Overview
+This system is a multi-tenant inventory management backend for LeanStock. It is designed as a FastAPI service with PostgreSQL for ACID-safe inventory and order operations and Redis for caching, distributed locking, and rate limiting.
+The architecture prioritizes isolation, transaction safety, and scalability for retail and B2B inventory operations.
+
+2. Tech Stack Table
+
+Framework: FastAPI
+- Justification: async-first Python framework with native OpenAPI generation, ideal for concurrent API calls and integration with SQLModel.
+
+Database: PostgreSQL 15+
+- Justification: ACID compliance for inventory/order transactions, support for JSONB metadata, indexable tenant_id, and advanced query capabilities.
+
+ORM: SQLModel
+- Justification: type-safe models combining Pydantic validation and SQLAlchemy ORM, avoiding raw SQL and enforcing schema correctness at the model layer.
+
+Cache: Redis
+- Use cases: hot inventory read caching, distributed order reservation locks, rate limiting, and session throttling.
+- Justification: lightweight in-memory store for low-latency inventory cache and race-condition control.
+
+Async Patterns
+- FastAPI uses Python asyncio for I/O-bound API calls.
+- Database access remains synchronous through SQLModel/SQLAlchemy, but can be run in threadpool workers if needed.
+- Async workflows are used for background tasks, event publishing, and cache operations.
+
+3. System Architecture
+
+- API Layer: FastAPI routers handle HTTP requests, authentication, validation, and response formatting.
+- Service Layer: application services contain business logic for inventory reservation, purchase order processing, and dead stock decay.
+- Data Layer: SQLModel models define schema and relationships, and database sessions ensure transaction boundaries.
+- Security Layer: JWT authentication, role-based access control middleware, and tenant authorization.
+- Background Jobs: cron tasks or Celery-style schedulers for dead stock decay and audit log pruning.
+- External Systems: Kaspi Pay API keys are stored in environment variables and never hardcoded.
+
+4. Folder Structure
+
+leanstock-backend/
+├── app/                          # Main application package
+│   ├── __init__.py
+│   ├── main.py                   # FastAPI app instance, lifespan events
+│   ├── config.py                 # Pydantic Settings for env vars
+│   ├── database.py               # SQLModel engine and session helpers
+│   ├── models/                   # SQLModel ORM definitions
+│   │   ├── __init__.py
+│   │   ├── tenant.py
+│   │   ├── product.py
+│   │   ├── inventory.py
+│   │   ├── order.py
+│   │   ├── audit.py
+│   │   └── user.py
+│   ├── routers/                  # HTTP route definitions
+│   │   ├── __init__.py
+│   │   ├── auth.py
+│   │   ├── tenants.py
+│   │   ├── products.py
+│   │   ├── inventory.py
+│   │   ├── orders.py
+│   │   └── audit.py
+│   ├── services/                 # Business logic and domain services
+│   │   ├── auth_service.py
+│   │   ├── inventory_service.py
+│   │   ├── order_service.py
+│   │   └── tenancy_service.py
+│   └── core/                     # Shared utilities
+│       ├── security.py           # Password hashing, JWT utils, RBAC
+│       ├── cache.py              # Redis helpers and lock manager
+│       └── exceptions.py         # Custom HTTP exceptions
+├── migrations/                   # Alembic revision files
+├── tasks/                        # Scheduled job definitions
+│   ├── __init__.py
+│   └── dead_stock.py
+├── tests/                        # Automated tests and integration checks
+│   ├── test_auth.py
+│   ├── test_inventory.py
+│   ├── test_orders.py
+│   └── test_tenancy.py
+├── .env.example                  # Sample environment variables
+├── requirements.txt
+└── README.md
+
+Rationale: separation of concerns supports maintainability and testability. Models are isolated from routers; services coordinate business operations; core utilities centralize security and infrastructure code.
+
+5. Environment Strategy
+
+.env structure
+- .env contains secret and runtime configuration values.
+- .env.example documents required variables without secrets.
+
+Env variables
+- DATABASE_URL=postgresql+psycopg2://user:password@localhost:5432/leanstock
+- REDIS_URL=redis://localhost:6379/0
+- JWT_SECRET_KEY=supersecretkey
+- JWT_ALGORITHM=HS256
+- ACCESS_TOKEN_EXPIRE_MINUTES=60
+- APP_ENV=development
+- KASPI_API_KEY=
+- KASPI_API_SECRET=
+
+Validation
+- config.py uses Pydantic BaseSettings to validate required values on startup.
+- Missing or invalid env vars raise a clear startup exception.
+- JWT_SECRET_KEY and DATABASE_URL are mandatory.
+- Access token expiry is type-validated as int, with bounds enforcement.
+
+Example Pydantic Settings design
+- class AppSettings(BaseSettings):
+    database_url: HttpUrl
+    redis_url: HttpUrl
+    jwt_secret_key: str
+    jwt_algorithm: str = "HS256"
+    access_token_expire_minutes: int = 60
+    app_env: str = "production"
+    kaspi_api_key: Optional[str]
+    kaspi_api_secret: Optional[str]
+
+- `AppSettings()` loads from .env and environment.
+- Use `@validator` to reject insecure development secrets if APP_ENV = production.
+
+6. Deployment Considerations
+
+- Use Docker-compose or Kubernetes with separate containers for app, PostgreSQL, and Redis.
+- Environment values are injected through secrets management in CI/CD.
+- The application uses `uvicorn` with `--workers` for concurrency.
+- Automatic swagger docs are available at `/docs`, consistent with OpenAPI contract.
+- Alembic migration commands are executed as part of release deployment.

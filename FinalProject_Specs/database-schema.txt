@@ -1,0 +1,356 @@
+================================================================================
+LEANSTOCK KZ — DATABASE DESIGN (3–4 PAGES EQUIVALENT)
+================================================================================
+Document version: 1.0
+ORM: SQLModel (SQLAlchemy) — all runtime access via ORM; no string-built SQL.
+
+--------------------------------------------------------------------------------
+1. ERD (ASCII)
+--------------------------------------------------------------------------------
+
+  TENANT 1-----* USER
+    |            |
+    |            * REFRESH_TOKEN
+    |
+    * LOCATION
+    |
+    * PRODUCT  1-----* PRODUCT_VARIANT
+    |                     |
+    |                     * INVENTORY_BALANCE  *---- LOCATION
+    |                     |
+    * STOCK_MOVEMENT 1---* STOCK_MOVEMENT_LINE ---> PRODUCT_VARIANT
+    |                           |
+    * IDEMPOTENCY_RECORD        * AUDIT_LOG (actor, tenant, entity)
+
+  DEAD_STOCK_POLICY 1-----1 TENANT (or 1:1 embedded on tenant table)
+
+Relationships summary:
+• Tenant : User = 1:N
+• Tenant : Location = 1:N
+• Tenant : Product = 1:N
+• Product : ProductVariant = 1:N
+• (ProductVariant, Location) : InventoryBalance = N:1 from variant side via
+  composite uniqueness (variant_id, location_id)
+• StockMovement : StockMovementLine = 1:N
+
+--------------------------------------------------------------------------------
+2. PRIMARY / FOREIGN KEYS & INDEXES (SUMMARY)
+--------------------------------------------------------------------------------
+• All PKs: UUID or BIGINT serial — implementation choice: BIGINT for simplicity;
+  document uses BigInt in Prisma-like terms; SQLModel uses Field(sa_column=...).
+• tenant_id on all tenant-owned rows; NOT NULL; indexed (tenant_id, created_at DESC)
+  for cursor lists.
+• inventory_balance: UNIQUE (tenant_id, variant_id, location_id)
+• stock_movement: INDEX (tenant_id, created_at DESC), (tenant_id, from_location_id)
+• product_variant: UNIQUE (tenant_id, sku)
+• refresh_token: INDEX (user_id), (token_hash unique)
+
+--------------------------------------------------------------------------------
+3. MULTI-TENANCY STRATEGY
+--------------------------------------------------------------------------------
+Chosen: shared schema + row-level isolation (tenant_id on every table).
+
+Application rule: every SELECT/UPDATE goes through services that inject
+tenant_id from authenticated user. Never trust client-supplied tenant_id.
+
+Index justification: composite indexes starting with tenant_id mirror common
+filters (WHERE tenant_id = $1 AND …). This avoids full-table scans when the
+database grows.
+
+Optional Phase 3: PostgreSQL RLS policies mirroring tenant_id — not required
+for MVP if application layer is disciplined; document as hardening step.
+
+--------------------------------------------------------------------------------
+4. PAGINATION (CURSOR / KEYSET)
+--------------------------------------------------------------------------------
+All list endpoints use keyset pagination on (created_at, id) tuple:
+
+  WHERE tenant_id = :tid AND (created_at, id) < (:cursor_ts, :cursor_id)
+  ORDER BY created_at DESC, id DESC
+  LIMIT :limit + 1
+
+Why not OFFSET: deep OFFSET scans get slower linearly; stable ordering under
+concurrent inserts is easier with keyset cursors.
+
+Response: { "items": [...], "next_cursor": "<base64-encoded tuple>|null" }
+
+ORM pattern: SQLModel select with tuple comparison or two-field comparison
+using and_/or_ — no raw SQL strings in application code.
+
+--------------------------------------------------------------------------------
+5. RACE CONDITION: STOCK TRANSFER (SELECT FOR UPDATE)
+--------------------------------------------------------------------------------
+Within one transaction, for each line:
+• Load InventoryBalance for (variant_id, from_location) with with_for_update().
+• Validate quantity_available >= qty.
+• Update source decrement; upsert destination increment.
+
+Alternative: Redis Redlock for (tenant_id, variant_id, from_location_id) when
+horizontal scaling of writers causes lock contention — architecture escape hatch.
+Primary path remains row locks in PostgreSQL for ACID simplicity.
+
+--------------------------------------------------------------------------------
+6. DEAD STOCK DECAY — DATA RULES
+--------------------------------------------------------------------------------
+Fields on ProductVariant or InventoryBalance snapshot:
+• first_inbounded_at, last_outbound_at (nullable)
+• promotional_price_kzt (nullable), dead_discount_percent (0–max)
+
+Cron / worker pseudologic (application-level):
+• If now - first_inbounded_at > threshold_days AND (last_outbound_at IS NULL OR
+  stale per policy): eligible.
+• If hours since last_decay_event >= step_interval_hours AND
+  dead_discount_percent + step_percent <= max_percent: apply step.
+
+Job idempotency: table job_run (job_name, tenant_id, bucket_ts) UNIQUE.
+
+--------------------------------------------------------------------------------
+7. SQLMODEL MODEL DEFINITIONS (SOURCE OF TRUTH FOR SPRINT)
+--------------------------------------------------------------------------------
+Note: imports omitted in snippet; full project splits models per module.
+
+```python
+# Illustrative consolidated module — split into app/models/*.py in repo
+
+from datetime import datetime
+from decimal import Decimal
+from enum import Enum
+from typing import Optional
+from uuid import UUID, uuid4
+
+from sqlalchemy import UniqueConstraint, Index, Numeric
+from sqlmodel import Field, Relationship, SQLModel
+
+
+class TimestampMixin(SQLModel):
+    created_at: datetime = Field(default_factory=datetime.utcnow, nullable=False)
+    updated_at: datetime = Field(default_factory=datetime.utcnow, nullable=False)
+
+
+class UserRole(str, Enum):
+    TENANT_ADMIN = "tenant_admin"
+    STORE_MANAGER = "store_manager"
+    WAREHOUSE_OPERATOR = "warehouse_operator"
+    AUDITOR = "auditor"
+
+
+class Tenant(TimestampMixin, table=True):
+    __tablename__ = "tenant"
+    id: Optional[int] = Field(default=None, primary_key=True)
+    name: str = Field(max_length=200, index=True)
+    default_currency: str = Field(default="KZT", max_length=3)
+    is_active: bool = Field(default=True)
+
+    users: list["User"] = Relationship(back_populates="tenant")
+
+
+class User(TimestampMixin, table=True):
+    __tablename__ = "user"
+    __table_args__ = (
+        Index("ix_user_tenant_email", "tenant_id", "email", unique=True),
+    )
+    id: Optional[int] = Field(default=None, primary_key=True)
+    tenant_id: int = Field(foreign_key="tenant.id", nullable=False, index=True)
+    email: str = Field(max_length=255)
+    hashed_password: str = Field(max_length=255)
+    full_name: str = Field(max_length=200)
+    role: UserRole = Field(default=UserRole.WAREHOUSE_OPERATOR)
+    is_active: bool = Field(default=True)
+
+    tenant: Tenant = Relationship(back_populates="users")
+    refresh_tokens: list["RefreshToken"] = Relationship(back_populates="user")
+
+
+class RefreshToken(TimestampMixin, table=True):
+    __tablename__ = "refresh_token"
+    __table_args__ = (Index("ix_refresh_user", "user_id"),)
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="user.id", nullable=False)
+    token_hash: str = Field(max_length=64, unique=True, index=True)
+    expires_at: datetime
+    revoked_at: Optional[datetime] = None
+
+    user: User = Relationship(back_populates="refresh_tokens")
+
+
+class Location(TimestampMixin, table=True):
+    __tablename__ = "location"
+    __table_args__ = (
+        Index("ix_location_tenant_active", "tenant_id", "is_active"),
+    )
+    id: Optional[int] = Field(default=None, primary_key=True)
+    tenant_id: int = Field(foreign_key="tenant.id", nullable=False, index=True)
+    code: str = Field(max_length=32)
+    name: str = Field(max_length=200)
+    kind: str = Field(max_length=32)  # warehouse | store
+    is_active: bool = Field(default=True)
+
+
+class Product(TimestampMixin, table=True):
+    __tablename__ = "product"
+    __table_args__ = (
+        Index("ix_product_tenant_name", "tenant_id", "name"),
+    )
+    id: Optional[int] = Field(default=None, primary_key=True)
+    tenant_id: int = Field(foreign_key="tenant.id", nullable=False, index=True)
+    name: str = Field(max_length=200)
+    description: Optional[str] = None
+    is_active: bool = Field(default=True)
+
+    variants: list["ProductVariant"] = Relationship(back_populates="product")
+
+
+class ProductVariant(TimestampMixin, table=True):
+    __tablename__ = "product_variant"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "sku", name="uq_variant_sku_tenant"),
+        Index("ix_variant_tenant_product", "tenant_id", "product_id"),
+    )
+    id: Optional[int] = Field(default=None, primary_key=True)
+    tenant_id: int = Field(foreign_key="tenant.id", nullable=False, index=True)
+    product_id: int = Field(foreign_key="product.id", nullable=False)
+    sku: str = Field(max_length=64)
+    attributes_json: str = Field(default="{}")  # JSON serialized size/color/...
+    list_price_kzt: Decimal = Field(
+        sa_column=Numeric(12, 2), default=Decimal("0.00")
+    )
+    promotional_price_kzt: Optional[Decimal] = Field(
+        default=None, sa_column=Numeric(12, 2)
+    )
+    dead_discount_percent: Decimal = Field(
+        default=Decimal("0.00"), sa_column=Numeric(5, 2)
+    )
+    first_inbounded_at: Optional[datetime] = None
+    last_outbound_at: Optional[datetime] = None
+
+    product: Product = Relationship(back_populates="variants")
+    balances: list["InventoryBalance"] = Relationship(back_populates="variant")
+
+
+class InventoryBalance(TimestampMixin, table=True):
+    __tablename__ = "inventory_balance"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id", "variant_id", "location_id",
+            name="uq_balance_variant_location",
+        ),
+        Index("ix_balance_tenant_location", "tenant_id", "location_id"),
+    )
+    id: Optional[int] = Field(default=None, primary_key=True)
+    tenant_id: int = Field(foreign_key="tenant.id", nullable=False, index=True)
+    variant_id: int = Field(foreign_key="product_variant.id", nullable=False)
+    location_id: int = Field(foreign_key="location.id", nullable=False)
+    quantity_on_hand: int = Field(default=0, ge=0)
+    quantity_reserved: int = Field(default=0, ge=0)
+
+    variant: ProductVariant = Relationship(back_populates="balances")
+
+
+class StockMovement(TimestampMixin, table=True):
+    __tablename__ = "stock_movement"
+    __table_args__ = (
+        Index("ix_movement_tenant_created", "tenant_id", "created_at"),
+    )
+    id: Optional[int] = Field(default=None, primary_key=True)
+    tenant_id: int = Field(foreign_key="tenant.id", nullable=False, index=True)
+    from_location_id: int = Field(foreign_key="location.id")
+    to_location_id: int = Field(foreign_key="location.id")
+    movement_type: str = Field(max_length=32)  # transfer | inbound | adjustment
+    idempotency_key: Optional[str] = Field(default=None, max_length=64, index=True)
+    performed_by_user_id: int = Field(foreign_key="user.id")
+
+    lines: list["StockMovementLine"] = Relationship(back_populates="movement")
+
+
+class StockMovementLine(SQLModel, table=True):
+    __tablename__ = "stock_movement_line"
+    id: Optional[int] = Field(default=None, primary_key=True)
+    movement_id: int = Field(foreign_key="stock_movement.id", nullable=False)
+    variant_id: int = Field(foreign_key="product_variant.id", nullable=False)
+    quantity: int = Field(gt=0)
+
+    movement: StockMovement = Relationship(back_populates="lines")
+
+
+class DeadStockPolicy(TimestampMixin, table=True):
+    __tablename__ = "dead_stock_policy"
+    id: Optional[int] = Field(default=None, primary_key=True)
+    tenant_id: int = Field(foreign_key="tenant.id", unique=True, nullable=False)
+    enabled: bool = Field(default=False)
+    threshold_days: int = Field(default=30, ge=1)
+    discount_step_percent: Decimal = Field(
+        default=Decimal("10.00"), sa_column=Numeric(5, 2)
+    )
+    step_interval_hours: int = Field(default=72, ge=1)
+    max_discount_percent: Decimal = Field(
+        default=Decimal("50.00"), sa_column=Numeric(5, 2)
+    )
+
+
+class AuditLog(SQLModel, table=True):
+    __tablename__ = "audit_log"
+    __table_args__ = (Index("ix_audit_tenant_created", "tenant_id", "created_at"),)
+    id: Optional[int] = Field(default=None, primary_key=True)
+    tenant_id: int = Field(foreign_key="tenant.id", nullable=False, index=True)
+    actor_user_id: Optional[int] = Field(default=None, foreign_key="user.id")
+    action: str = Field(max_length=64)
+    entity_type: str = Field(max_length=64)
+    entity_id: str = Field(max_length=64)
+    payload_json: str = Field(default="{}")
+    created_at: datetime = Field(default_factory=datetime.utcnow, nullable=False)
+```
+
+--------------------------------------------------------------------------------
+8. MIGRATION STRATEGY (ALEMBIC)
+--------------------------------------------------------------------------------
+• Initialize Alembic once; env.py imports SQLModel metadata from app.models.
+• Workflow: developer changes SQLModel → autogenerate revision → human-review
+  migration (especially renames and data backfills).
+• Zero-downtime pattern for additive changes: add nullable column → backfill
+  in batch job → set NOT NULL in follow-up migration.
+• Breaking changes: create new table / copy / swap (expand-contract), never
+  DROP COLUMN without backup.
+
+--------------------------------------------------------------------------------
+9. "NASTY QUERY" & INDEXING (ANALYTICAL — NOT APPLICATION RAW SQL)
+--------------------------------------------------------------------------------
+Operational reporting: "Top variants by value at risk of dead stock" — joins
+inventory balances, variants, and movement recency in one pass.
+
+Representative SQL (what PostgreSQL executes — generated by ORM or used in DBA
+analysis only):
+
+```sql
+SELECT v.id,
+       v.sku,
+       SUM(b.quantity_on_hand) AS units,
+       SUM(b.quantity_on_hand * COALESCE(v.promotional_price_kzt, v.list_price_kzt)) AS value_kzt,
+       MAX(m.created_at) AS last_movement_at
+FROM product_variant v
+JOIN inventory_balance b ON b.variant_id = v.id AND b.tenant_id = v.tenant_id
+LEFT JOIN stock_movement_line ml ON ml.variant_id = v.id
+LEFT JOIN stock_movement m ON m.id = ml.movement_id AND m.tenant_id = v.tenant_id
+WHERE v.tenant_id = $1
+  AND b.quantity_on_hand > 0
+GROUP BY v.id, v.sku
+ORDER BY value_kzt DESC
+LIMIT 50;
+```
+
+Indexing strategy:
+• ix_balance_tenant_location (tenant_id, location_id)
+• ix_movement_tenant_created (tenant_id, created_at)
+• ix_variant_tenant_product (tenant_id, product_id)
+• Covering consideration: partial index on inventory_balance WHERE quantity_on_hand > 0
+
+EXPLAIN ANALYZE prediction: nested loop or hash aggregate depending on row counts;
+with proper tenant predicates, planner uses bitmap index scans on tenant-leading
+indexes; aggregate cost dominated by join width — expect <100ms for tenants with
+<1M balance rows when indexed.
+
+ORM implementation note: build with SQLModel select(), join(), group_by(),
+func.sum() — still ORM, no f-string SQL.
+
+================================================================================
+END OF DOCUMENT
+================================================================================

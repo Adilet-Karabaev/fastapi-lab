@@ -1,0 +1,20 @@
+LeanStock KZ — Submission verification checklist
+================================================
+
+Instructions: mark [x] when complete before zipping as FinalProject_Specs.zip
+
+[ ] I validated openapi.yaml in https://editor.swagger.io (or swagger-cli validate)
+[ ] I ran SQLModel/schema definitions through review against PostgreSQL types
+[ ] All documents use clear section headers (txt) or page numbers (if converted to docx)
+[ ] README / architecture explains async FastAPI + SQLModel choice
+[ ] Database doc covers ACID transactions for stock transfers
+[ ] Cursor-based pagination documented for all list endpoints in openapi.yaml
+[ ] No raw SQL requirement confirmed for application code path (ORM only)
+[ ] Security doc includes STRIDE + RBAC + Redis rate limiting plan
+[ ] Instructor pre-approved project topic: LeanStock (Inventory track) — fill date: _______
+
+Optional (first coding milestone):
+[ ] Auth subsystem: register, login, refresh, logout — complete
+[ ] RBAC returns 403 for wrong role
+[ ] Core transfer endpoint with row locks and integration test
+[ ] CI pipeline green on push

@@ -1,0 +1,167 @@
+================================================================================
+LEANSTOCK KZ — FEATURES SPECIFICATION (FUNCTIONAL REQUIREMENTS & USER STORIES)
+================================================================================
+Document version: 1.0
+Product: LeanStock — Multi-tenant inventory operations for retail chains (KZT)
+Stack alignment: FastAPI + SQLModel + PostgreSQL 15+ (no raw SQL in application code)
+Pre-approval note: Subject to instructor approval — topic: LeanStock (Inventory track)
+
+--------------------------------------------------------------------------------
+1. VISION
+--------------------------------------------------------------------------------
+LeanStock helps retailers operating multiple stores and warehouses maintain a
+single source of truth for SKUs, stock positions per location, and auditable
+inventory movements. Tenants are isolated by organization; users operate under
+RBAC with least privilege.
+
+--------------------------------------------------------------------------------
+2. USER ROLES (ACTORS)
+--------------------------------------------------------------------------------
+TenantAdmin
+  • Owns tenant configuration, billing flags (stub), location master data.
+  • Invites users, assigns roles, suspends accounts.
+  • Views all locations and reports.
+
+StoreManager
+  • Manages catalog (products, variants) and pricing within tenant rules.
+  • Approves or adjusts stock transfers involving their locations (policy).
+  • Views dashboards and dead-stock alerts for assigned locations.
+
+WarehouseOperator
+  • Executes pick/put-away; confirms inbound/outbound movements.
+  • Performs atomic stock transfers between two locations (system-enforced).
+  • Runs stock counts (cycle count jobs — future phase; not in sprint 1).
+
+Auditor (read-only)
+  • Read access to inventory snapshots and movement history; no mutations.
+
+System (background jobs — technical actor)
+  • Applies dead-stock decay discounts on a schedule (configurable rules).
+  • Reconciles idempotent job runs; writes audit events.
+
+--------------------------------------------------------------------------------
+3. FEATURE LIST BY ROLE
+--------------------------------------------------------------------------------
+TenantAdmin
+  • Create/update tenant profile (name, default currency KZT, timezone).
+  • CRUD locations (warehouse, store) with address and active flag.
+  • Invite user: email, role assignment, optional location scope.
+  • List users; deactivate/reactivate.
+  • Configure dead-stock decay policy (enabled, threshold days, discount step %,
+    step interval hours) — stored per tenant with validation bounds.
+
+StoreManager
+  • CRUD products: name, SKU base code, category, base unit, allergens stub.
+  • Manage variant matrix (size/color/material) with generated SKU suffixes.
+  • Set list price and active flag; view margin fields (stub).
+  • View inventory by location (cursor-paginated); filter by low stock.
+  • Approve transfer requests (if policy requires approval — v2); v1: direct
+    transfer with operator role.
+
+WarehouseOperator
+  • Create stock transfer: from_location_id, to_location_id, lines[]
+      (variant_id, quantity) — full commit or rollback.
+  • Receive goods: inbound movement increases stock at destination.
+  • View movement history for a variant/location (paginated).
+
+Auditor
+  • Read-only lists: products, inventory balances, movements, audit log stream.
+
+System / Jobs
+  • Dead-stock decay: for variants with no outbound movement and
+    days_in_inventory > threshold, apply configurable discount every N hours,
+    capped at max_discount_percent (tenant policy).
+
+--------------------------------------------------------------------------------
+4. USER STORIES (EPICS)
+--------------------------------------------------------------------------------
+Auth
+  • As a new user, I register with email/password so I can access the tenant.
+  • As a user, I log in and receive access + refresh tokens.
+  • As a user, I refresh my access token without re-entering password.
+  • As a user, I log out so refresh tokens are revoked.
+  • As TenantAdmin, I am forbidden (403) from operator-only endpoints.
+
+Catalog
+  • As StoreManager, I create a product with validated SKU uniqueness per tenant.
+  • As StoreManager, I generate variant combinations and persist SKUs.
+
+Inventory
+  • As WarehouseOperator, I transfer stock between two locations atomically
+    so that neither location shows negative or phantom stock.
+
+Compliance / Audit
+  • As Auditor, I retrieve append-only audit events for a date range.
+
+--------------------------------------------------------------------------------
+5. BUSINESS WORKFLOWS
+--------------------------------------------------------------------------------
+5.1 Onboarding (Tenant + First Admin)
+  1. Tenant record created (admin bootstrap or sales — out of scope).
+  2. TenantAdmin registers (first user) → role TenantAdmin bound to tenant_id.
+  3. TenantAdmin creates at least two locations (required for transfers).
+  4. StoreManager creates catalog + variants; initial stock optional via
+     inbound movement.
+
+5.2 Atomic Inter-Location Transfer (Core transaction — Sprint milestone)
+  Pre: User is WarehouseOperator or TenantAdmin; JWT valid; both locations
+       belong to same tenant and are active.
+  1. Client POST /transfers with lines and location pair.
+  2. API validates RBAC, tenant scope, quantities > 0, variant belongs to tenant.
+  3. Single database transaction:
+     a. Lock source InventoryBalance rows for (variant_id, from_location_id)
+        using SELECT … FOR UPDATE via ORM (SQLAlchemy row-level lock).
+     b. Verify available quantity >= requested for each line.
+     c. Decrement source; increment destination (create row if absent).
+     d. Insert Movement + MovementLine rows; insert balanced ledger-style
+        stock_event pairs (application-level double-entry for quantities —
+        optional v1: single movement header with lines only; v2 adds ledger).
+  4. Commit → 201 with transfer id; on any validation failure → rollback.
+
+  Race condition note: Two concurrent transfers from the same bin for the last
+  units MUST serialize via row locks; overselling blocked at commit time.
+
+5.3 Dead Stock Decay (Scheduled)
+  1. Nightly/hourly worker loads tenant policies where dead_stock_enabled.
+  2. For each variant×location with last_sale_at NULL or stale and
+     first_received_at older than threshold_days:
+     • If hours since last discount step ≥ step_interval_hours and
+       current_discount < max_discount_percent:
+         apply discount_step_percent to promotional price field (not list price).
+  3. Emit audit event per applied step; idempotency_key = tenant_id + variant_id +
+     location_id + step_timestamp_bucket.
+
+5.4 User Invitation (Future — skeleton in schema)
+  • TenantAdmin creates invitation token; email sent (stub). Not required in
+    20% sprint beyond user CRUD for same tenant.
+
+--------------------------------------------------------------------------------
+6. CONSTRAINTS & BUSINESS RULES
+--------------------------------------------------------------------------------
+• Multi-tenancy: Every mutable entity carries tenant_id; API never accepts
+  tenant_id from client body — derived from authenticated user context.
+• Currency: Primary display KZT; amounts stored as Decimal(12,2); no free-text
+  prices in movement lines (use snapshot at transfer time if pricing evolves).
+• Minimum transfer quantity: 1 unit; maximum per line: configurable per tenant
+  (default 10,000).
+• User cannot hold WarehouseOperator scope for Location A and StoreManager for
+  conflicting approval on same transfer in v1 — simplified: one role per user
+  except TenantAdmin.
+• Dead stock: discount applies only to idle inventory (no outbound movement
+  in observation window); cap total discount at max_discount_percent.
+• RBAC: Missing role → 403; missing/expired token → 401.
+• Rate limit: /auth/login and /auth/register — max 5 req/min per IP (Redis or
+  SlowAPI — architecture doc).
+
+--------------------------------------------------------------------------------
+7. NON-FUNCTIONAL REQUIREMENTS (PRODUCT LEVEL)
+--------------------------------------------------------------------------------
+• API contract: OpenAPI 3.0 (openapi.yaml) is source of truth for external
+  integrators; Swagger UI from FastAPI must match contract.
+• Pagination: Cursor-based (keyset) on all list endpoints —see database doc.
+• Observability: Structured logs with request_id; no stack traces to clients
+  in production.
+
+================================================================================
+END OF DOCUMENT
+================================================================================

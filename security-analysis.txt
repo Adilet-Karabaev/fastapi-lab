@@ -1,0 +1,124 @@
+LeanStock Security Analysis
+
+1. Threat Model Overview
+LeanStock protects a multi-tenant inventory backend from threats to authentication, data integrity, availability, and authorization. The system design is built around STRIDE and enforces strong protections on tenant data, auditability, and secret management.
+
+2. STRIDE Analysis
+
+Spoofing
+- Authentication: JWT bearer tokens signed with a strong `JWT_SECRET_KEY` and algorithm HS256.
+- Secret rotation: support key rotation by storing active and previous keys in environment-managed secret stores.
+- Support `kid` header for signature key selection within the token.
+- Refresh tokens expire and require re-authentication for sensitive actions.
+
+Tampering
+- ORM protection: all data access uses SQLModel to prevent SQL injection.
+- No raw SQL in application logic; complex queries are built with SQLModel query APIs and safe parameter binding.
+- Input validation: Pydantic schemas enforce types, field ranges, and business constraints.
+- Audit logs record every state-changing operation for tamper evidence.
+
+Repudiation
+- AuditLog table captures: user_id, tenant_id, event_type, object_type, object_id, changed_data, created_at.
+- Immutable append-only design: rows are never updated or deleted except by purge boundary policy.
+- Logs are stored with `metadata` containing old_value/new_value and operation context.
+- Audit logs are accessible only to Admin/Auditor roles.
+
+Information Disclosure
+- JWT claims expose only user_id, tenant_id, role, and token expiry.
+- Sensitive fields such as hashed_password are excluded from API responses.
+- Response schemas avoid returning internal IDs when not needed.
+- Tenant isolation ensures no cross-tenant data leakage, using explicit tenant_id filters and optionally RLS in PostgreSQL.
+
+Denial of Service
+- Rate limiting uses Redis token bucket algorithm for auth endpoints and high-traffic APIs.
+- Public read endpoints are rate-limited more leniently; auth write endpoints are stricter.
+- Health checks and metrics endpoints are protected by simple throttling.
+- Background tasks are scheduled and throttled to avoid spikes in database activity.
+
+Elevation of Privilege
+- RBAC middleware enforces permissions on routes and services.
+- Roles: admin, tenant_manager, warehouse_operator, sales_agent, auditor.
+- Authorization checks are conducted in service layer, not only in routes.
+- Granting of roles requires Admin privileges and uses explicit approval flows.
+
+3. Audit Log Table Structure
+
+AuditLog(
+  audit_log_id: PK,
+  tenant_id: FK,
+  user_id: FK,
+  event_type: str,
+  object_type: str,
+  object_id: int,
+  changed_data: JSONB,
+  created_at: timestamp
+)
+
+- Append-only by design.
+- Useful events: product_created, inventory_reserved, order_completed, dead_stock_decay.
+- Queryable by tenant, event_type, and user.
+
+4. Rate Limiting Strategy
+
+- Redis-based token bucket for writes and auth operations.
+- Example rules:
+  - `/auth/login`: max 10 attempts per 15 minutes per IP.
+  - `/orders`: max 20 requests per minute per user.
+  - `/inventory/adjustments`: max 10 requests per minute per user.
+- Counter keys include `tenant_id`, `user_id`, and endpoint name.
+- On exceed, return 429 Too Many Requests.
+
+5. Authorization Middleware Design
+
+- JWT authentication middleware extracts token and validates signature.
+- After authentication, attach `current_user` and `tenant_id` to request state.
+- RBAC decorator checks required roles and denies unauthorized actions.
+- Tenant enforcement decorator ensures request body tenant_id and authenticated tenant_id match.
+
+6. Secret Management
+
+- Use `.env` or injected environment variables, not hardcoded values.
+- Secrets validated on startup via Pydantic Settings.
+- Required secrets:
+  - DATABASE_URL
+  - REDIS_URL
+  - JWT_SECRET_KEY
+  - KASPI_API_KEY
+  - KASPI_API_SECRET
+- For local development, `.env.example` shows variable names without values.
+- In production, use vault or container secret mounts.
+
+7. SQL Injection Prevention at ORM Layer
+
+- SQLModel queries are built through SQLAlchemy expression language.
+- Example safe query: `select(InventoryItem).where(InventoryItem.tenant_id == current_tenant, InventoryItem.available_quantity >= requested_qty)`.
+- Even advanced query patterns use SQLModel with bound parameters.
+
+8. JWT Tampering Prevention
+
+- Use a symmetric signing secret stored only in env.
+- Validate `exp` and `iss` claims.
+- Use `iat` and optional `jti` to support token revocation.
+- Secret rotation plan: maintain up to two valid secrets; reject tokens signed with older secrets after grace period.
+
+9. Denial-of-Service Protections
+
+- Redis token bucket for rate limiting.
+- Circuit breaker style fallback for cache and database failures.
+- Service gracefully returns 503 if dependencies fail instead of exposing stack traces.
+
+10. RBAC and Tenant Enforcement Summary
+
+- Role definitions mapped to permissions in `permissions.py` or `core/security.py`.
+- Middleware checks `current_user.role` and `current_user.tenant_id`.
+- Example enforced actions:
+  - only Admin can create tenants.
+  - only Warehouse Operator can adjust inventory.
+  - only Auditor can read audit logs.
+  - tenant_manager can query tenant-level inventory data.
+
+11. Additional Controls
+
+- Data validation on all schemas prevents invalid inventory values.
+- Dead stock discount updates are only allowed by scheduled jobs, not direct user edit.
+- Sensitive operations log both success and failure states.

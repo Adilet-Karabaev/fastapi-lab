@@ -1,0 +1,69 @@
+leanstock-api/                          # Root: Dockerized FastAPI monolith
+├── app/
+│   ├── __init__.py                     # Package marker
+│   ├── main.py                         # FastAPI factory, lifespan, middleware mount
+│   ├── config.py                       # Pydantic Settings — env validation, fail-fast
+│   ├── database.py                     # Engine, session factory, get_session dependency
+│   ├── dependencies.py                 # Shared Depends: db, current_user, require_role
+│   ├── models/                         # SQLModel table=True definitions (DB layer)
+│   │   ├── __init__.py                 # Re-exports metadata for Alembic
+│   │   ├── tenant.py                   # Tenant, DeadStockPolicy
+│   │   ├── user.py                     # User, UserRole, RefreshToken
+│   │   ├── location.py                 # Location
+│   │   ├── catalog.py                  # Product, ProductVariant
+│   │   ├── inventory.py                # InventoryBalance, StockMovement, Lines
+│   │   └── audit.py                    # AuditLog, IdempotencyRecord
+│   ├── schemas/                        # Pydantic API request/response DTOs
+│   │   ├── __init__.py
+│   │   ├── auth.py
+│   │   ├── errors.py                   # Standardized ErrorResponse
+│   │   ├── pagination.py               # Cursor encode/decode helpers
+│   │   ├── catalog.py
+│   │   ├── inventory.py
+│   │   └── transfer.py
+│   ├── routers/                        # HTTP route handlers (thin)
+│   │   ├── __init__.py
+│   │   ├── auth.py                     # register, login, refresh, logout
+│   │   ├── users.py                    # /me
+│   │   ├── locations.py
+│   │   ├── products.py
+│   │   ├── inventory.py
+│   │   ├── transfers.py                # Core atomic transfer (FOR UPDATE)
+│   │   └── policies.py                 # Dead-stock policy CRUD
+│   ├── services/                       # Business logic (unit-testable)
+│   │   ├── __init__.py
+│   │   ├── auth_service.py             # Passwords, tokens, revoke
+│   │   ├── catalog_service.py
+│   │   ├── inventory_service.py
+│   │   ├── transfer_service.py         # Transaction + row locks
+│   │   └── dead_stock_service.py       # Decay rules (called from worker)
+│   ├── core/                           # Security primitives
+│   │   ├── __init__.py
+│   │   ├── security.py                 # JWT create/verify, password hashing
+│   │   └── rbac.py                     # Role constants, require_role dependency
+│   ├── middleware/                     # Cross-cutting HTTP concerns
+│   │   ├── __init__.py
+│   │   ├── request_id.py               # X-Request-ID propagation
+│   │   └── security_headers.py
+│   └── workers/                        # Background jobs (optional package)
+│       ├── __init__.py
+│       └── decay_worker.py             # Scheduled dead-stock job entrypoint
+├── alembic/                            # Database migrations
+│   ├── env.py                          # Alembic environment — imports SQLModel metadata
+│   └── versions/                       # Revision scripts (auto + reviewed)
+├── tests/                              # pytest suites
+│   ├── conftest.py                     # DB fixtures, test client
+│   ├── unit/                           # Pure logic (cursor, decay math)
+│   └── integration/                    # DB transactions, auth, RBAC
+├── .github/
+│   └── workflows/
+│       └── ci.yml                      # Lint + tests + Docker build
+├── docker/
+│   └── Dockerfile                      # Multi-stage production image
+├── docker-compose.yml                  # api + postgres + redis (dev)
+├── openapi.yaml                        # Contract (synced with implementation)
+├── .env.example                        # Documented keys — no real secrets
+├── requirements.txt                  # Pinned runtime dependencies
+├── requirements-dev.txt              # pytest, ruff/mypy, etc.
+├── pyproject.toml                    # Tooling config (optional)
+└── README.md                         # Setup, architecture summary, defense checklist

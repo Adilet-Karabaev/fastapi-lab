@@ -1,0 +1,101 @@
+LeanStock Inventory Management - Features Specification
+
+Project Topic: LeanStock
+Framework: FastAPI (Python) + SQLModel
+Database: PostgreSQL 15+
+ORM: SQLModel
+Cache: Redis for inventory hot-cache, rate limiting, and distributed locks
+
+1. Functional Requirements & User Stories
+
+1.1 User Roles
+- Admin: manages tenants, users, global inventory policies, and audit logs.
+- Tenant Manager: owns one retail/wholesale location, configures inventory rules, approves stock movements.
+- Warehouse Operator: receives shipments, tracks product receipts, issues physical stock counts, records dead stock.
+- Sales Agent: creates customer orders, reserves inventory, and processes shipments.
+- Auditor: reads audit logs, verifies inventory transactions, and validates compliance.
+
+1.2 User Stories
+- As an Admin, I want to create and deactivate tenants so inventory data remains separated by business.
+- As a Tenant Manager, I want to define warehouse locations and replenish rules per location so stock stays available.
+- As a Warehouse Operator, I want to record received shipments and update product quantities without manual SQL.
+- As a Sales Agent, I want to reserve stock for orders with location-level availability and fail-safe locking to prevent overselling.
+- As an Auditor, I want to inspect immutable audit records and change history for every inventory adjustment.
+
+1.3 Feature List by Role
+
+Admin
+- Create, read, update, delete tenants
+- Manage global and tenant-specific roles
+- Review audit logs and compliance events
+- Configure Redis caching and lock thresholds
+
+Tenant Manager
+- Register warehouse locations and assign inventory managers
+- Configure reorder thresholds and dead stock decay policies
+- Approve stock adjustments and shipment receipts
+- View tenant dashboards: on-hand quantity, reserved stock, dead stock age
+
+Warehouse Operator
+- Create products with SKU, unit of measure, category, and supplier metadata
+- Record stock receipts and purchase order fulfillment
+- Perform stock counts and inventory adjustments
+- Mark inventory as dead stock and trigger decay events
+
+Sales Agent
+- Create customer orders and reserve inventory per location
+- Release and commit stock with transaction-backed order fulfillment
+- Cancel orders with automatic reservation rollback
+- View available quantity by SKU across locations
+
+Auditor
+- Search audit logs by user, transaction type, and time range
+- Verify tenant isolation through tenant_id filtering
+- Inspect historical stock adjustments and dead stock decay events
+
+1.4 Business Workflows
+
+1.4.1 Purchase Order to Receipt
+1. Tenant Manager creates a purchase order with tenant_id, location_id, supplier, and product lines.
+2. Warehouse Operator receives shipment and attaches receipt documents.
+3. System validates purchase order status = "approved" and receipt quantity <= ordered quantity.
+4. Inventory transaction is created, updating on_hand_quantity and logging an audit entry.
+5. If receipt is partial, status remains "partial" and unfulfilled quantity is retained.
+
+1.4.2 Order Reservation and Fulfillment
+1. Sales Agent creates a sales order with location_id and product lines.
+2. System selects inventory rows for the location with available_quantity > requested_quantity.
+3. A database transaction uses SELECT FOR UPDATE on affected inventory rows or a Redis lock to reserve quantity.
+4. If stock is sufficient, reserved_quantity increases and order status becomes "reserved".
+5. Fulfillment completes by moving reserved_quantity to committed_quantity and decreasing on_hand_quantity.
+6. If an order is canceled, reserved_quantity is released.
+
+1.4.3 Dead Stock Decay
+1. Every warehouse item tracks last_received_at and days_in_inventory.
+2. Cron job runs every 72 hours to identify items where days_in_inventory > 30.
+3. Apply a 10% discount to affected inventory lines via inventory_price and discount_percentage updates.
+4. Create a stock adjustment event to record the decay action.
+
+1.4.4 Multi-Tenant Inventory Segregation
+1. Admin creates Tenant A and Tenant B.
+2. Tenant Manager configures separate warehouse locations and product catalogs.
+3. All inventory queries include tenant_id filter; row-level security enforcement is documented in architecture.
+4. Tenant data never leaks across tenants, even in shared service processes.
+
+1.5 Constraints & Rules
+- No raw SQL in application code; all interactions use SQLModel ORM.
+- Tenant isolation: every row with tenant_id must be filtered for authenticated tenant context.
+- A single SKU can have multiple location-specific inventory records, but only one active record per SKU-location pair.
+- Reserved stock cannot exceed available stock; on-hand stock must remain >= 0.
+- Dead stock discount applies only to inventory older than 30 days and only every 72 hours.
+- Orders with status "completed" or "cancelled" cannot be modified.
+- Inventory adjustments require audit logging: user_id, event_type, changed_fields, old_value, new_value.
+- Retry-safe reservation: if a stock lock fails, the request returns 409 Conflict with a clear retry window.
+- Product catalog validation: category must be one of the allowed enums, weight and dimensions must be positive.
+- Inventory operations must run inside transactions for ACID safety.
+
+Appendix: Track-specific complex requirements for LeanStock
+- Race Condition: Use SELECT FOR UPDATE on inventory rows and Redis distributed locks when orders touch multiple locations.
+- Dead Stock Decay: Cron job design executes a discount update query with a 72-hour schedule; record each decay action as a stock_adjustment event.
+- Multi-tenancy: Adopt schema-per-tenant by tenant_id row filter, with tenant_id indexed and explicit WHERE tenant_id = :tenant_id in every query.
+- Cursor-based pagination: All list endpoints expose `limit` and `cursor` rather than OFFSET.

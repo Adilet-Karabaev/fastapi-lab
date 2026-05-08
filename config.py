@@ -1,0 +1,101 @@
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from dotenv import load_dotenv 
+from datetime import timedelta
+
+load_dotenv() 
+
+
+class Settings(BaseSettings): 
+    # =====================================
+    # DATABASE
+    # =====================================
+    DATABASE_URL: str = "sqlite:///./leanstock.db"
+    # For production: postgresql://user:pass@localhost:5432/leanstock
+    
+    # =====================================
+    # APPLICATION
+    # =====================================
+    APP_NAME: str = "LeanStock Inventory SaaS"
+    API_PREFIX: str = "/api"
+    DEBUG: bool = True
+    VERSION: str = "1.0.0"
+    
+    # =====================================
+    # JWT & SECURITY
+    # =====================================
+    SECRET_KEY: str = "change-me-in-env-do-not-use-in-production"
+    JWT_ALGORITHM: str = "HS512"
+    JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
+    JWT_REFRESH_TOKEN_EXPIRE_DAYS: int = 7
+    
+    # =====================================
+    # REDIS (for rate limiting, caching, locks)
+    # =====================================
+    REDIS_URL: str = "redis://localhost:6379"
+    REDIS_DB: int = 0
+    CACHE_TTL: int = 300  # 5 minutes
+    
+    # =====================================
+    # RATE LIMITING
+    # =====================================
+    RATE_LIMIT_ENABLED: bool = True
+    RATE_LIMIT_AUTH: str = "5/minute"
+    RATE_LIMIT_WRITE: str = "30/minute"
+    RATE_LIMIT_READ: str = "120/minute"
+    RATE_LIMIT_ADMIN: str = "10/minute"
+    
+    # =====================================
+    # CORS & SECURITY HEADERS
+    # =====================================
+    CORS_ORIGINS: list[str] = [
+        "http://localhost:5173",
+        "http://localhost:3000",
+        "http://127.0.0.1:5173",
+        "http://127.0.0.1:3000",
+    ]
+    CORS_ALLOW_CREDENTIALS: bool = True
+    CORS_ALLOW_METHODS: list[str] = ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"]
+    CORS_ALLOW_HEADERS: list[str] = ["*"]
+    
+    # =====================================
+    # OAUTH2 (Google)
+    # =====================================
+    GOOGLE_CLIENT_ID: str = ""
+    GOOGLE_CLIENT_SECRET: str = ""
+    GOOGLE_REDIRECT_URI: str = "http://localhost:8000/api/auth/oauth/callback"
+    
+    # =====================================
+    # FRONTEND
+    # =====================================
+    FRONTEND_URL: str = "http://localhost:5173"
+    
+    # =====================================
+    # DATABASE POOL (PostgreSQL)
+    # =====================================
+    DB_POOL_SIZE: int = 10
+    DB_MAX_OVERFLOW: int = 20
+    DB_ECHO: bool = False
+    
+    # =====================================
+    # PAGINATION
+    # =====================================
+    DEFAULT_PAGE_SIZE: int = 20
+    MAX_PAGE_SIZE: int = 100
+    
+    # =====================================
+    # FILE UPLOADS
+    # =====================================
+    UPLOAD_DIR: str = "./uploads"
+    MAX_FILE_SIZE_MB: int = 10
+    
+    # =====================================
+    # INVENTORY & BUSINESS LOGIC
+    # =====================================
+    LOW_STOCK_THRESHOLD: int = 10
+    DEAD_STOCK_DAYS: int = 30
+    DEAD_STOCK_DISCOUNT_PERCENT: float = 10.0
+    
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+
+settings = Settings()

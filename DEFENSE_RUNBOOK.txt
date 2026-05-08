@@ -1,0 +1,68 @@
+LeanStock Sprint Defense Runbook (3-hour submission mode)
+=========================================================
+
+Actual implemented endpoints in this repository:
+- POST /api/auth/register
+- POST /api/auth/login
+- POST /api/auth/refresh
+- POST /api/auth/logout
+- GET  /api/auth/me
+- POST /api/inventory/transfer
+- POST /api/inventory/adjust
+
+Important:
+- Your OpenAPI blueprint in FinalProject_Specs/openapi.yaml uses /api/v1/* paths.
+- Current code uses /api/* and /api/inventory/* paths.
+- In oral defense, clearly state: "Implementation route prefix differs from blueprint v1,
+  business logic and security controls are implemented and testable."
+
+Postman demo sequence (mandatory):
+1) Register
+   POST /api/auth/register
+   {
+     "email": "demo_admin@example.com",
+     "password": "StrongPass123!",
+     "full_name": "Demo Admin",
+     "company_name": "Demo Tenant"
+   }
+
+2) Login
+   POST /api/auth/login
+   {
+     "email": "demo_admin@example.com",
+     "password": "StrongPass123!"
+   }
+   Save access_token and refresh_token.
+
+3) Me (protected)
+   GET /api/auth/me
+   Header: Authorization: Bearer <access_token>
+
+4) Transfer (protected core transaction)
+   POST /api/inventory/transfer
+   Header: Authorization: Bearer <access_token>
+   {
+     "source_inventory_id": 1,
+     "destination_location_id": 2,
+     "product_id": 1,
+     "quantity": 5,
+     "reason": "Defense demo"
+   }
+
+5) Refresh
+   POST /api/auth/refresh
+   {
+     "refresh_token": "<refresh_token>"
+   }
+
+6) Logout
+   POST /api/auth/logout
+   Header: Authorization: Bearer <new_access_token>
+   {
+     "refresh_token": "<refresh_token>"
+   }
+
+Quick local verification commands:
+- .\\.venv\\Scripts\\python.exe -m pytest test_leanstock.py -k "register_success or login_success or transfer_stock_success or transfer_stock_insufficient_balance or sales_agent_cannot_transfer_stock" -q
+- .\\.venv\\Scripts\\python.exe -m uvicorn main:app --reload
+

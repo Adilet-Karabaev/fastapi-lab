@@ -1,0 +1,136 @@
+================================================================================
+LEANSTOCK KZ — SYSTEM ARCHITECTURE (2–3 PAGES EQUIVALENT)
+================================================================================
+Document version: 1.0
+
+--------------------------------------------------------------------------------
+1. PURPOSE
+--------------------------------------------------------------------------------
+This document describes how LeanStock KZ is structured as a production-style
+FastAPI backend: layering, async I/O, data access, caching, security boundaries,
+and deployment. A developer unfamiliar with the codebase should be able to
+implement services from this blueprint alone.
+
+--------------------------------------------------------------------------------
+2. TECH STACK TABLE
+--------------------------------------------------------------------------------
+| Layer            | Choice                          | Justification            |
+|------------------+---------------------------------+--------------------------|
+| API framework    | FastAPI (Python 3.11+)          | Native OpenAPI, async    |
+| Runtime model    | asyncio + uvicorn               | I/O-bound HTTP + DB pool |
+| Database         | PostgreSQL 15+                  | ACID for stock movements |
+| ORM              | SQLModel (SQLAlchemy 2 core)    | Typed models + Pydantic  |
+| Validation       | Pydantic v2                     | Request/response schemas |
+| Migrations       | Alembic                         | Versioned schema w/ review|
+| Cache / limits   | Redis 7 (optional in dev)       | Token bucket rate limit  |
+|                  |                                 | + session lock fallback  |
+| Container        | Docker Compose                  | api + postgres + redis   |
+| CI               | GitHub Actions                  | lint, test, image build  |
+
+Why asyncio for this workload: endpoints are dominated by database round-trips,
+JWT verification, and JSON serialization. FastAPI async route handlers allow
+non-blocking waits on the DB pool while maintaining a single shared process.
+CPU-heavy work (dead-stock batch) runs in a worker process or scheduled task
+outside the request path.
+
+--------------------------------------------------------------------------------
+3. HIGH-LEVEL COMPONENT DIAGRAM (LOGICAL)
+--------------------------------------------------------------------------------
+
+  [Client / Postman]
+         |
+         v
+  [FastAPI App - CORS + SecurityHeaders + RateLimit middleware]
+         |
+         +--> [Routers] -----> [Services] -----> [SQLModel Session]
+         |                         |                     |
+         |                         +--> [Redis]          +--> PostgreSQL
+         |
+         +--> [Background worker] --(Celery/APScheduler)--> policies / decay
+
+Routers are thin: parse input, call services, map exceptions to HTTP errors.
+Services encapsulate business rules and orchestrate ORM operations in explicit
+transactions (session.begin() or equivalent pattern).
+
+--------------------------------------------------------------------------------
+4. FOLDER STRUCTURE (TARGET REPOSITORY LAYOUT)
+--------------------------------------------------------------------------------
+See project-structure.txt for the exact ASCII tree with per-folder comments.
+
+Rationale for separation:
+• routers/: HTTP adapters only — eases OpenAPI alignment and mocking.
+• services/: pure business logic testable in unit tests without HTTP.
+• models/: SQLModel table definitions — single source for DB shape.
+• schemas/: API DTOs separate from persistence models when fields diverge.
+• core/: security (JWT, password hashing), RBAC dependencies, settings.
+• repositories/: optional thin data accessors for complex queries without raw SQL
+  in routers (still using SQLModel select/update only).
+
+--------------------------------------------------------------------------------
+5. ENVIRONMENT STRATEGY (.env AND VALIDATION)
+--------------------------------------------------------------------------------
+Files:
+• .env.example — documents all keys with dummy values; committed.
+• .env — local secrets; gitignored.
+
+Pydantic Settings (app/config.py) fields (illustrative):
+• APP_NAME, ENVIRONMENT (local|staging|production)
+• DEBUG (bool) — must be false in production deploys
+• DATABASE_URL — postgresql+asyncpg://… or sync driver variant per choice
+• REDIS_URL — optional; if missing, rate limiting falls back to in-memory with
+  warning log (dev only; CI fails if production ENV requires Redis)
+• SECRET_KEY — JWT signing; min length 32 chars enforced at startup
+• ACCESS_TOKEN_EXPIRE_MINUTES, REFRESH_TOKEN_EXPIRE_DAYS
+• CORS_ORIGINS — list parsed from comma-separated string; reject "*" when
+  ENVIRONMENT=production
+• TENANT_BOOTSTRAP_SECRET — optional seed admin (only staging)
+
+Startup validation:
+• Application factory refuses to create FastAPI instance if required secrets
+  are missing OR if production constraints violated (e.g., weak SECRET_KEY).
+• Log explicit error: "ConfigurationError: …" and exit code 1.
+
+--------------------------------------------------------------------------------
+6. AUTHENTICATION & AUTHORIZATION
+--------------------------------------------------------------------------------
+• Passwords: Argon2id (preferred) or bcrypt via passlib — never plaintext.
+• JWT access: HS512 (or RS256 if gateway added later — document if changed).
+• Refresh tokens: opaque random string stored hashed in RefreshToken table;
+  rotation on use optional; revoke on logout.
+• RBAC: Role enum on User; FastAPI dependencies require_role("TenantAdmin", …).
+• Tenant scoping: CurrentUser dependency loads user.tenant_id; services always
+  filter by tenant_id from user context, never from client-supplied tenant.
+
+--------------------------------------------------------------------------------
+7. DATA INTEGRITY & TRANSACTIONS
+--------------------------------------------------------------------------------
+• Stock transfer: exactly one database transaction; row locks on source
+  inventory rows (FOR UPDATE) via SQLAlchemy/SQLModel session execution.
+• Dead-stock job: chunk tenants; each chunk in a transaction; failures logged
+  without poisoning prior chunks.
+• Idempotency: transfer requests accept optional Idempotency-Key header;
+  duplicate within 24h returns same result (stored IdempotencyRecord).
+
+--------------------------------------------------------------------------------
+8. CACHING & REDIS USE CASES
+--------------------------------------------------------------------------------
+• Rate limiting: Redis sliding window or token bucket for /auth/*.
+• Optional: cache product list by tenant (short TTL) — invalidate on writes.
+• Optional: distributed lock for decay job singleton (prevent double runs).
+
+--------------------------------------------------------------------------------
+9. OBSERVABILITY & OPERATIONS
+--------------------------------------------------------------------------------
+• Health: GET /health (DB ping), GET /ready (DB + Redis if enabled).
+• Metrics: Prometheus endpoint optional via starlette-exporter (phase 2).
+• Logs: JSON log lines with tenant_id, user_id, request_id.
+
+--------------------------------------------------------------------------------
+10. DEPLOYMENT PROFILE
+--------------------------------------------------------------------------------
+• docker-compose.yml: services api, postgres, redis.
+• Production: single-region; secrets from vault/env; TLS termination at LB.
+
+================================================================================
+END OF DOCUMENT
+================================================================================

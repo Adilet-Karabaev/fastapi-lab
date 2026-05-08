@@ -1,0 +1,255 @@
+LeanStock Database Design Document
+
+1. ERD and Relationships
+
+Entities:
+- Tenant (1:N) WarehouseLocation
+- Tenant (1:N) User
+- WarehouseLocation (1:N) InventoryItem
+- Product (1:N) InventoryItem
+- InventoryItem (1:N) InventoryTransaction
+- Order (1:N) OrderLine
+- OrderLine (N:1) Product
+- AuditLog references User, Tenant, InventoryItem, Order
+
+ASCII ERD
+
+Tenant
+├─ tenant_id PK
+└─ name
+      |
+      | 1:N
+      |
+WarehouseLocation
+├─ location_id PK
+├─ tenant_id FK -> Tenant.tenant_id
+└─ name
+      |
+      | 1:N
+      |
+InventoryItem
+├─ inventory_item_id PK
+├─ tenant_id FK -> Tenant.tenant_id
+├─ location_id FK -> WarehouseLocation.location_id
+├─ product_id FK -> Product.product_id
+├─ available_quantity
+├─ reserved_quantity
+├─ on_hand_quantity
+├─ last_received_at
+└─ days_in_inventory
+
+Product
+├─ product_id PK
+└─ sku
+      |
+      | 1:N
+      |
+Order
+├─ order_id PK
+├─ tenant_id FK -> Tenant.tenant_id
+├─ location_id FK -> WarehouseLocation.location_id
+├─ status
+└─ total_amount
+      |
+      | 1:N
+      |
+OrderLine
+├─ order_line_id PK
+├─ order_id FK -> Order.order_id
+├─ product_id FK -> Product.product_id
+└─ quantity
+
+AuditLog
+├─ audit_log_id PK
+├─ tenant_id FK -> Tenant.tenant_id
+├─ user_id FK -> User.user_id
+├─ event_type
+└─ changed_data JSONB
+
+2. SQLModel Models
+
+from datetime import datetime
+from typing import Optional
+from sqlmodel import SQLModel, Field, Relationship
+
+class Tenant(SQLModel, table=True):
+    tenant_id: Optional[int] = Field(default=None, primary_key=True)
+    name: str = Field(index=True, max_length=120)
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    active: bool = Field(default=True)
+
+    locations: list["WarehouseLocation"] = Relationship(back_populates="tenant")
+    users: list["User"] = Relationship(back_populates="tenant")
+
+class WarehouseLocation(SQLModel, table=True):
+    location_id: Optional[int] = Field(default=None, primary_key=True)
+    tenant_id: int = Field(foreign_key="tenant.tenant_id", index=True)
+    name: str = Field(max_length=100)
+    address: str
+    active: bool = Field(default=True)
+
+    tenant: Optional[Tenant] = Relationship(back_populates="locations")
+    inventory_items: list["InventoryItem"] = Relationship(back_populates="location")
+
+class UserRole(str, Enum):
+    admin = "admin"
+    tenant_manager = "tenant_manager"
+    warehouse_operator = "warehouse_operator"
+    sales_agent = "sales_agent"
+    auditor = "auditor"
+
+class User(SQLModel, table=True):
+    user_id: Optional[int] = Field(default=None, primary_key=True)
+    tenant_id: int = Field(foreign_key="tenant.tenant_id", index=True)
+    email: str = Field(index=True, max_length=254)
+    hashed_password: str
+    role: UserRole = Field(sa_column=Column(Enum(UserRole), default=UserRole.sales_agent))
+    is_active: bool = Field(default=True)
+
+    tenant: Optional[Tenant] = Relationship(back_populates="users")
+
+class ProductCategory(str, Enum):
+    raw_material = "raw_material"
+    finished_goods = "finished_goods"
+    consumable = "consumable"
+    spare_part = "spare_part"
+
+class Product(SQLModel, table=True):
+    product_id: Optional[int] = Field(default=None, primary_key=True)
+    tenant_id: int = Field(foreign_key="tenant.tenant_id", index=True)
+    sku: str = Field(index=True, max_length=64)
+    name: str = Field(max_length=200)
+    category: ProductCategory = Field(sa_column=Column(Enum(ProductCategory)))
+    unit_price: float = Field(gt=0)
+    unit_of_measure: str = Field(max_length=50)
+    metadata: Optional[dict] = Field(sa_column=Column(JSONB), default={})
+
+    inventory_items: list["InventoryItem"] = Relationship(back_populates="product")
+
+class InventoryItem(SQLModel, table=True):
+    inventory_item_id: Optional[int] = Field(default=None, primary_key=True)
+    tenant_id: int = Field(foreign_key="tenant.tenant_id", index=True)
+    location_id: int = Field(foreign_key="warehouse_location.location_id", index=True)
+    product_id: int = Field(foreign_key="product.product_id", index=True)
+    on_hand_quantity: int = Field(default=0, ge=0)
+    reserved_quantity: int = Field(default=0, ge=0)
+    available_quantity: int = Field(default=0, ge=0)
+    last_received_at: Optional[datetime] = None
+    days_in_inventory: Optional[int] = Field(default=0, ge=0)
+    discount_percentage: float = Field(default=0.0, ge=0.0, le=100.0)
+
+    tenant: Optional[Tenant] = Relationship()
+    location: Optional[WarehouseLocation] = Relationship(back_populates="inventory_items")
+    product: Optional[Product] = Relationship(back_populates="inventory_items")
+    transactions: list["InventoryTransaction"] = Relationship(back_populates="inventory_item")
+
+class InventoryTransaction(SQLModel, table=True):
+    transaction_id: Optional[int] = Field(default=None, primary_key=True)
+    inventory_item_id: int = Field(foreign_key="inventory_item.inventory_item_id", index=True)
+    tenant_id: int = Field(foreign_key="tenant.tenant_id", index=True)
+    user_id: int = Field(foreign_key="user.user_id", index=True)
+    event_type: str = Field(max_length=80)
+    quantity_change: int
+    previous_on_hand: int
+    new_on_hand: int
+    occurred_at: datetime = Field(default_factory=datetime.utcnow)
+    metadata: Optional[dict] = Field(sa_column=Column(JSONB), default={})
+
+    inventory_item: Optional[InventoryItem] = Relationship(back_populates="transactions")
+
+class Order(SQLModel, table=True):
+    order_id: Optional[int] = Field(default=None, primary_key=True)
+    tenant_id: int = Field(foreign_key="tenant.tenant_id", index=True)
+    location_id: int = Field(foreign_key="warehouse_location.location_id", index=True)
+    created_by: int = Field(foreign_key="user.user_id", index=True)
+    status: str = Field(default="draft", max_length=30)
+    total_amount: float = Field(default=0.0, ge=0.0)
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+
+    lines: list["OrderLine"] = Relationship(back_populates="order")
+
+class OrderLine(SQLModel, table=True):
+    order_line_id: Optional[int] = Field(default=None, primary_key=True)
+    order_id: int = Field(foreign_key="order.order_id", index=True)
+    product_id: int = Field(foreign_key="product.product_id", index=True)
+    quantity: int = Field(gt=0)
+    unit_price: float = Field(gt=0)
+
+    order: Optional[Order] = Relationship(back_populates="lines")
+
+class AuditLog(SQLModel, table=True):
+    audit_log_id: Optional[int] = Field(default=None, primary_key=True)
+    tenant_id: int = Field(foreign_key="tenant.tenant_id", index=True)
+    user_id: int = Field(foreign_key="user.user_id", index=True)
+    event_type: str = Field(max_length=80)
+    object_type: str = Field(max_length=80)
+    object_id: int
+    changed_data: dict = Field(sa_column=Column(JSONB))
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+
+3. Migration Strategy
+- Use Alembic for migration history.
+- Generate revisions via `alembic revision --autogenerate -m "describe change"`.
+- Apply migrations with `alembic upgrade head`.
+- For schema changes, add optional columns before backfilling data, then enforce non-null constraints after migration.
+- Ensure destructive changes use dual-write phase: keep old and new columns for one release and remove the unused column in a later release.
+- Use SQLModel metadata in migrations to keep models and database aligned.
+
+4. Cursor Pagination
+- All list endpoints expose `limit` and `cursor`.
+- Cursor is a base64-encoded pointer to the last `created_at` or primary key value.
+- Avoids OFFSET pagination because offset becomes inefficient on large inventory/order tables.
+
+5. Nasty Query
+Slowest query: available quantity lookup across tenant locations for order reservation.
+
+SELECT
+  i.inventory_item_id,
+  i.product_id,
+  i.location_id,
+  i.available_quantity,
+  p.sku,
+  p.name
+FROM inventory_item AS i
+JOIN product AS p ON p.product_id = i.product_id
+WHERE i.tenant_id = :tenant_id
+  AND i.location_id = :location_id
+  AND i.available_quantity >= :requested_qty
+ORDER BY i.available_quantity DESC
+LIMIT 1;
+
+Indexing strategy:
+- Index on `inventory_item(tenant_id, location_id, available_quantity DESC)`
+- Secondary index on `product(product_id, sku)`
+
+EXPLAIN ANALYZE prediction:
+- Index scan on inventory_item using tenant/location filter.
+- Estimated cost kept low by selective location + tenant predicate.
+- Full table scan avoided by index and by filtering on available_quantity.
+
+6. Tenant Isolation and RLS
+- Use tenant_id column in every table as the primary multi-tenancy discriminator.
+- Add explicit model-level constraints: `tenant_id` must match authenticated tenant context.
+- For query safety, use helper `get_tenant_session(tenant_id)` and require `tenant_id` on inserts/updates.
+- Index justification: `@@index([tenant_id, location_id])` on inventory and orders to speed tenant-scoped access.
+
+7. Inventory Race Condition Handling
+- Use a transaction wrapper around reservation operations.
+- Acquire row locks via `SELECT ... FOR UPDATE` on affected `inventory_item` rows.
+- If operation touches multiple locations, use a Redis distributed lock keyed by `tenant:{tenant_id}:inventory:reservation`.
+- If lock cannot be acquired, return HTTP 409 Conflict rather than letting stock go negative.
+
+8. Dead Stock Decay Cron Job
+- Scheduler runs every 72 hours.
+- Query for inventory items where `days_in_inventory > 30` and `tenant_id = :tenant_id`.
+- Update `discount_percentage = LEAST(100.0, discount_percentage + 10.0)` and record a stock_adjustment event.
+- Example SQL underlying cron task: 
+  UPDATE inventory_item
+  SET discount_percentage = LEAST(100, discount_percentage + 10),
+      last_discounted_at = NOW()
+  WHERE days_in_inventory > 30
+    AND tenant_id = :tenant_id;
+
+9. Schema Enforcement
+- Use SQLModel `Field(..., sa_column=Column(CheckConstraint(...)))` for business rules where possible.
+- Validate `unit_price > 0`, `quantity > 0`, `discount_percentage BETWEEN 0 AND 100`.

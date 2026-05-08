@@ -1,0 +1,2189 @@
+openapi: 3.1.0
+info:
+  title: LeanStock Inventory Management API
+  description: Multi-tenant inventory management system with real-time stock tracking
+  version: 1.0.0
+paths:
+  /api/auth/register:
+    post:
+      tags:
+      - authentication
+      summary: Register
+      operationId: register_api_auth_register_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/auth/login:
+    post:
+      tags:
+      - authentication
+      summary: Login
+      operationId: login_api_auth_login_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/auth/refresh:
+    post:
+      tags:
+      - authentication
+      summary: Refresh
+      operationId: refresh_api_auth_refresh_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/auth/logout:
+    post:
+      tags:
+      - authentication
+      summary: Logout
+      operationId: logout_api_auth_logout_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenRequest'
+        required: true
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/auth/logout-all:
+    post:
+      tags:
+      - authentication
+      summary: Logout All
+      operationId: logout_all_api_auth_logout_all_post
+      responses:
+        '204':
+          description: Successful Response
+      security:
+      - HTTPBearer: []
+  /api/auth/me:
+    get:
+      tags:
+      - authentication
+      summary: Get User Info
+      operationId: get_user_info_api_auth_me_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Get User Info Api Auth Me Get
+      security:
+      - HTTPBearer: []
+  /api/tenants:
+    get:
+      tags:
+      - tenants
+      summary: List Tenants
+      description: List all tenants (admin only)
+      operationId: list_tenants_api_tenants_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/TenantResponse'
+                type: array
+                title: Response List Tenants Api Tenants Get
+      security:
+      - HTTPBearer: []
+    post:
+      tags:
+      - tenants
+      summary: Create Tenant
+      description: Create a new tenant (admin only)
+      operationId: create_tenant_api_tenants_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TenantCreate'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/tenants/{tenant_id}:
+    get:
+      tags:
+      - tenants
+      summary: Get Tenant
+      operationId: get_tenant_api_tenants__tenant_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: tenant_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Tenant Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    patch:
+      tags:
+      - tenants
+      summary: Update Tenant
+      description: Update tenant (admin only)
+      operationId: update_tenant_api_tenants__tenant_id__patch
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: tenant_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Tenant Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TenantUpdate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    put:
+      tags:
+      - tenants
+      summary: Update Tenant
+      operationId: update_tenant_api_tenants__tenant_id__put
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: tenant_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Tenant Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TenantCreate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    delete:
+      tags:
+      - tenants
+      summary: Delete Tenant
+      operationId: delete_tenant_api_tenants__tenant_id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: tenant_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Tenant Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/tenants/:
+    get:
+      tags:
+      - tenants
+      summary: Get Tenants
+      operationId: get_tenants_api_tenants__get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/TenantResponse'
+                type: array
+                title: Response Get Tenants Api Tenants  Get
+      security:
+      - HTTPBearer: []
+  /api/locations:
+    post:
+      tags:
+      - warehouse-locations
+      summary: Create Location
+      description: Create a warehouse location
+      operationId: create_location_api_locations_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LocationCreate'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocationResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/locations/{location_id}:
+    get:
+      tags:
+      - warehouse-locations
+      summary: Get Location
+      description: Get location details
+      operationId: get_location_api_locations__location_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: location_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Location Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocationResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    patch:
+      tags:
+      - warehouse-locations
+      summary: Update Location
+      description: Update warehouse location
+      operationId: update_location_api_locations__location_id__patch
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: location_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Location Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LocationUpdate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocationResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/locations/tenant/{tenant_id}:
+    get:
+      tags:
+      - warehouse-locations
+      summary: List Tenant Locations
+      description: List all warehouse locations for a tenant
+      operationId: list_tenant_locations_api_locations_tenant__tenant_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: tenant_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Tenant Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LocationResponse'
+                title: Response List Tenant Locations Api Locations Tenant  Tenant
+                  Id  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/products:
+    post:
+      tags:
+      - products
+      summary: Create Product
+      description: Create a new product in the catalog
+      operationId: create_product_api_products_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductCreate'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/products/{product_id}:
+    get:
+      tags:
+      - products
+      summary: Get Product
+      operationId: get_product_api_products__product_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: product_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Product Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    patch:
+      tags:
+      - products
+      summary: Update Product
+      description: Update product
+      operationId: update_product_api_products__product_id__patch
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: product_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Product Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductUpdate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    put:
+      tags:
+      - products
+      summary: Update Product
+      operationId: update_product_api_products__product_id__put
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: product_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Product Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductCreate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    delete:
+      tags:
+      - products
+      summary: Delete Product
+      operationId: delete_product_api_products__product_id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: product_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Product Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/products/tenant/{tenant_id}:
+    get:
+      tags:
+      - products
+      summary: List Products
+      description: List products for a tenant (with pagination)
+      operationId: list_products_api_products_tenant__tenant_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: tenant_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Tenant Id
+      - name: skip
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Skip
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 50
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProductResponse'
+                title: Response List Products Api Products Tenant  Tenant Id  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/products/:
+    get:
+      tags:
+      - products
+      summary: Get Products
+      operationId: get_products_api_products__get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/ProductResponse'
+                type: array
+                title: Response Get Products Api Products  Get
+      security:
+      - HTTPBearer: []
+    post:
+      tags:
+      - products
+      summary: Create Product
+      operationId: create_product_api_products__post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductCreate'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/inventory/item/{inventory_item_id}:
+    get:
+      tags:
+      - inventory
+      summary: Get Inventory Item
+      description: Get inventory item details
+      operationId: get_inventory_item_api_inventory_item__inventory_item_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: inventory_item_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Inventory Item Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InventoryItemResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/inventory/location/{location_id}:
+    get:
+      tags:
+      - inventory
+      summary: List Inventory By Location
+      description: List inventory for a location with pagination
+      operationId: list_inventory_by_location_api_inventory_location__location_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: location_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Location Id
+      - name: skip
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Skip
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 50
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InventoryItemResponse'
+                title: Response List Inventory By Location Api Inventory Location  Location
+                  Id  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/inventory/adjust:
+    post:
+      tags:
+      - inventory
+      summary: Adjust Stock
+      description: 'Adjust inventory stock with atomic operation.
+
+        Uses SELECT FOR UPDATE to prevent race conditions.
+
+        COMPLEXITY_REQ_1: SELECT FOR UPDATE preventing overselling'
+      operationId: adjust_stock_api_inventory_adjust_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StockAdjustmentRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InventoryItemResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/inventory/transfer:
+    post:
+      tags:
+      - inventory
+      summary: Transfer Stock
+      description: 'Transfer stock between locations using atomic transaction.
+
+        Locks both source and destination rows to prevent race conditions.
+
+        COMPLEXITY_REQ_1: Multi-location atomic transfer with SELECT FOR UPDATE'
+      operationId: transfer_stock_api_inventory_transfer_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransferRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Transfer Stock Api Inventory Transfer Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/inventory/transactions/{inventory_item_id}:
+    get:
+      tags:
+      - inventory
+      summary: Get Transaction History
+      description: Get immutable transaction history for an inventory item
+      operationId: get_transaction_history_api_inventory_transactions__inventory_item_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: inventory_item_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Inventory Item Id
+      - name: skip
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Skip
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 50
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: true
+                title: Response Get Transaction History Api Inventory Transactions  Inventory
+                  Item Id  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/orders:
+    post:
+      tags:
+      - orders
+      summary: Create Order
+      description: Create a new order
+      operationId: create_order_api_orders_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderCreate'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/orders/{order_id}/reserve:
+    post:
+      tags:
+      - orders
+      summary: Reserve Stock
+      description: 'Reserve stock for all lines in an order using atomic operation.
+
+        COMPLEXITY_REQ_2: Atomic inventory reservation preventing overselling'
+      operationId: reserve_stock_api_orders__order_id__reserve_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Order Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Reserve Stock Api Orders  Order Id  Reserve Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/orders/{order_id}/complete:
+    post:
+      tags:
+      - orders
+      summary: Complete Order
+      description: 'Complete an order and fulfill from reserved stock.
+
+        COMPLEXITY_REQ_2: Atomic fulfillment with inventory deduction'
+      operationId: complete_order_api_orders__order_id__complete_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Order Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Complete Order Api Orders  Order Id  Complete Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/orders/{order_id}/cancel:
+    post:
+      tags:
+      - orders
+      summary: Cancel Order
+      description: Cancel an order and release reservations
+      operationId: cancel_order_api_orders__order_id__cancel_post
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Order Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                title: Response Cancel Order Api Orders  Order Id  Cancel Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/orders/{order_id}:
+    get:
+      tags:
+      - orders
+      summary: Get Order
+      description: Get order details
+      operationId: get_order_api_orders__order_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Order Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/orders/{order_id}/lines:
+    get:
+      tags:
+      - orders
+      summary: Get Order Lines
+      description: Get all line items for an order
+      operationId: get_order_lines_api_orders__order_id__lines_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Order Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OrderLineResponse'
+                title: Response Get Order Lines Api Orders  Order Id  Lines Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/audit/logs:
+    get:
+      tags:
+      - audit
+      summary: List Audit Logs
+      description: List audit logs with filtering (admin/auditor only)
+      operationId: list_audit_logs_api_audit_logs_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: entity_type
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Entity Type
+      - name: action
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Action
+      - name: skip
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Skip
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 50
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AuditLogResponse'
+                title: Response List Audit Logs Api Audit Logs Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/audit/logs/entity/{entity_type}/{entity_id}:
+    get:
+      tags:
+      - audit
+      summary: Get Entity Audit Trail
+      description: Get complete audit trail for a specific entity
+      operationId: get_entity_audit_trail_api_audit_logs_entity__entity_type___entity_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: entity_type
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Entity Type
+      - name: entity_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Entity Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AuditLogResponse'
+                title: Response Get Entity Audit Trail Api Audit Logs Entity  Entity
+                  Type   Entity Id  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/audit/user/{user_id}/activity:
+    get:
+      tags:
+      - audit
+      summary: Get User Activity
+      description: Get all actions performed by a specific user
+      operationId: get_user_activity_api_audit_user__user_id__activity_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: User Id
+      - name: skip
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Skip
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 50
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AuditLogResponse'
+                title: Response Get User Activity Api Audit User  User Id  Activity
+                  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/audit/orders/{order_id}/history:
+    get:
+      tags:
+      - audit
+      summary: Get Order History
+      description: Get complete history of changes for an order
+      operationId: get_order_history_api_audit_orders__order_id__history_get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Order Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AuditLogResponse'
+                title: Response Get Order History Api Audit Orders  Order Id  History
+                  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/audit/summary:
+    get:
+      tags:
+      - audit
+      summary: Get Audit Summary
+      description: Get audit summary statistics
+      operationId: get_audit_summary_api_audit_summary_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Get Audit Summary Api Audit Summary Get
+      security:
+      - HTTPBearer: []
+  /api/users:
+    post:
+      tags:
+      - users
+      summary: Create User
+      description: Create a new user in the system
+      operationId: create_user_api_users_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserCreate'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - HTTPBearer: []
+  /api/users/{user_id}:
+    get:
+      tags:
+      - users
+      summary: Get User
+      description: Get user details
+      operationId: get_user_api_users__user_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: User Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    patch:
+      tags:
+      - users
+      summary: Update User
+      description: Update user details
+      operationId: update_user_api_users__user_id__patch
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: User Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserUpdate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    delete:
+      tags:
+      - users
+      summary: Delete User
+      description: Soft-delete a user (deactivate)
+      operationId: delete_user_api_users__user_id__delete
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: User Id
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/users/tenant/{tenant_id}:
+    get:
+      tags:
+      - users
+      summary: List Tenant Users
+      description: List all users in a tenant
+      operationId: list_tenant_users_api_users_tenant__tenant_id__get
+      security:
+      - HTTPBearer: []
+      parameters:
+      - name: tenant_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          title: Tenant Id
+      - name: skip
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+          title: Skip
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 50
+          title: Limit
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UserResponse'
+                title: Response List Tenant Users Api Users Tenant  Tenant Id  Get
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/jobs/dead-stock-decay:
+    post:
+      tags:
+      - background-jobs
+      summary: Run Dead Stock Decay
+      description: Manually trigger the dead-stock decay job for defense/demo.
+      operationId: run_dead_stock_decay_api_jobs_dead_stock_decay_post
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Run Dead Stock Decay Api Jobs Dead Stock Decay Post
+      security:
+      - HTTPBearer: []
+  /:
+    get:
+      summary: Root
+      operationId: root__get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+  /api/status:
+    get:
+      summary: Health Check
+      operationId: health_check_api_status_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+components:
+  schemas:
+    AuditLogResponse:
+      properties:
+        audit_id:
+          type: integer
+          title: Audit Id
+        tenant_id:
+          type: integer
+          title: Tenant Id
+        user_id:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: User Id
+        order_id:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Order Id
+        action:
+          type: string
+          title: Action
+        entity_type:
+          type: string
+          title: Entity Type
+        entity_id:
+          type: integer
+          title: Entity Id
+        changes:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Changes
+        ip_address:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Ip Address
+        timestamp:
+          type: string
+          title: Timestamp
+      type: object
+      required:
+      - audit_id
+      - tenant_id
+      - user_id
+      - order_id
+      - action
+      - entity_type
+      - entity_id
+      - changes
+      - ip_address
+      - timestamp
+      title: AuditLogResponse
+    HTTPValidationError:
+      properties:
+        detail:
+          items:
+            $ref: '#/components/schemas/ValidationError'
+          type: array
+          title: Detail
+      type: object
+      title: HTTPValidationError
+    InventoryItemResponse:
+      properties:
+        inventory_item_id:
+          type: integer
+          title: Inventory Item Id
+        tenant_id:
+          type: integer
+          title: Tenant Id
+        location_id:
+          type: integer
+          title: Location Id
+        product_id:
+          type: integer
+          title: Product Id
+        on_hand_quantity:
+          type: number
+          title: On Hand Quantity
+        reserved_quantity:
+          type: number
+          title: Reserved Quantity
+        days_in_inventory:
+          type: integer
+          title: Days In Inventory
+        discount_percentage:
+          type: number
+          title: Discount Percentage
+        created_at:
+          type: string
+          title: Created At
+      type: object
+      required:
+      - inventory_item_id
+      - tenant_id
+      - location_id
+      - product_id
+      - on_hand_quantity
+      - reserved_quantity
+      - days_in_inventory
+      - discount_percentage
+      - created_at
+      title: InventoryItemResponse
+    LocationCreate:
+      properties:
+        tenant_id:
+          type: integer
+          title: Tenant Id
+          description: Tenant ID
+        name:
+          type: string
+          maxLength: 100
+          minLength: 1
+          title: Name
+        address:
+          type: string
+          maxLength: 255
+          minLength: 1
+          title: Address
+      type: object
+      required:
+      - tenant_id
+      - name
+      - address
+      title: LocationCreate
+    LocationResponse:
+      properties:
+        location_id:
+          type: integer
+          title: Location Id
+        tenant_id:
+          type: integer
+          title: Tenant Id
+        name:
+          type: string
+          title: Name
+        address:
+          type: string
+          title: Address
+        active:
+          type: boolean
+          title: Active
+        created_at:
+          type: string
+          title: Created At
+      type: object
+      required:
+      - location_id
+      - tenant_id
+      - name
+      - address
+      - active
+      - created_at
+      title: LocationResponse
+    LocationUpdate:
+      properties:
+        name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Name
+        address:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Address
+        active:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Active
+      type: object
+      title: LocationUpdate
+    LoginRequest:
+      properties:
+        email:
+          type: string
+          format: email
+          title: Email
+          description: User email address
+        password:
+          type: string
+          minLength: 6
+          title: Password
+          description: User password
+      type: object
+      required:
+      - email
+      - password
+      title: LoginRequest
+      description: User login request
+    OrderCreate:
+      properties:
+        tenant_id:
+          type: integer
+          title: Tenant Id
+        location_id:
+          type: integer
+          title: Location Id
+        order_type:
+          type: string
+          pattern: ^(sales|purchase)$
+          title: Order Type
+        lines:
+          items:
+            $ref: '#/components/schemas/OrderLineItem'
+          type: array
+          minItems: 1
+          title: Lines
+        notes:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Notes
+      type: object
+      required:
+      - tenant_id
+      - location_id
+      - order_type
+      - lines
+      title: OrderCreate
+    OrderLineItem:
+      properties:
+        product_id:
+          type: integer
+          title: Product Id
+        quantity:
+          type: number
+          exclusiveMinimum: 0.0
+          title: Quantity
+        unit_price:
+          type: number
+          exclusiveMinimum: 0.0
+          title: Unit Price
+      type: object
+      required:
+      - product_id
+      - quantity
+      - unit_price
+      title: OrderLineItem
+    OrderLineResponse:
+      properties:
+        order_line_id:
+          type: integer
+          title: Order Line Id
+        product_id:
+          type: integer
+          title: Product Id
+        quantity:
+          type: number
+          title: Quantity
+        unit_price:
+          type: number
+          title: Unit Price
+        line_total:
+          type: number
+          title: Line Total
+      type: object
+      required:
+      - order_line_id
+      - product_id
+      - quantity
+      - unit_price
+      - line_total
+      title: OrderLineResponse
+    OrderResponse:
+      properties:
+        order_id:
+          type: integer
+          title: Order Id
+        tenant_id:
+          type: integer
+          title: Tenant Id
+        location_id:
+          type: integer
+          title: Location Id
+        order_type:
+          type: string
+          title: Order Type
+        status:
+          type: string
+          title: Status
+        total_amount:
+          type: number
+          title: Total Amount
+        created_at:
+          type: string
+          title: Created At
+      type: object
+      required:
+      - order_id
+      - tenant_id
+      - location_id
+      - order_type
+      - status
+      - total_amount
+      - created_at
+      title: OrderResponse
+    ProductCategory:
+      type: string
+      enum:
+      - raw_material
+      - finished_goods
+      - consumable
+      - spare_part
+      title: ProductCategory
+      description: Product categories for inventory classification
+    ProductCreate:
+      properties:
+        tenant_id:
+          type: integer
+          title: Tenant Id
+          description: Tenant ID
+        sku:
+          type: string
+          maxLength: 64
+          minLength: 1
+          title: Sku
+          description: Stock keeping unit
+        name:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Name
+        category:
+          $ref: '#/components/schemas/ProductCategory'
+        unit_price:
+          type: number
+          exclusiveMinimum: 0.0
+          title: Unit Price
+        unit_of_measure:
+          type: string
+          maxLength: 50
+          minLength: 1
+          title: Unit Of Measure
+        supplier_id:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Supplier Id
+      type: object
+      required:
+      - tenant_id
+      - sku
+      - name
+      - category
+      - unit_price
+      - unit_of_measure
+      title: ProductCreate
+    ProductResponse:
+      properties:
+        product_id:
+          type: integer
+          title: Product Id
+        tenant_id:
+          type: integer
+          title: Tenant Id
+        sku:
+          type: string
+          title: Sku
+        name:
+          type: string
+          title: Name
+        category:
+          type: string
+          title: Category
+        unit_price:
+          type: number
+          title: Unit Price
+        unit_of_measure:
+          type: string
+          title: Unit Of Measure
+        active:
+          type: boolean
+          title: Active
+        created_at:
+          type: string
+          title: Created At
+      type: object
+      required:
+      - product_id
+      - tenant_id
+      - sku
+      - name
+      - category
+      - unit_price
+      - unit_of_measure
+      - active
+      - created_at
+      title: ProductResponse
+    ProductUpdate:
+      properties:
+        name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Name
+        category:
+          anyOf:
+          - $ref: '#/components/schemas/ProductCategory'
+          - type: 'null'
+        unit_price:
+          anyOf:
+          - type: number
+            exclusiveMinimum: 0.0
+          - type: 'null'
+          title: Unit Price
+        unit_of_measure:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Unit Of Measure
+        active:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Active
+      type: object
+      title: ProductUpdate
+    RefreshTokenRequest:
+      properties:
+        refresh_token:
+          type: string
+          title: Refresh Token
+          description: Valid refresh token
+      type: object
+      required:
+      - refresh_token
+      title: RefreshTokenRequest
+      description: Token refresh request
+    RegisterRequest:
+      properties:
+        email:
+          type: string
+          format: email
+          title: Email
+          description: User email address
+        password:
+          type: string
+          minLength: 8
+          title: Password
+          description: Password (min 8 chars, uppercase, lowercase, digit)
+        full_name:
+          type: string
+          maxLength: 255
+          minLength: 1
+          title: Full Name
+          description: User's full name
+        company_name:
+          anyOf:
+          - type: string
+            maxLength: 255
+          - type: 'null'
+          title: Company Name
+          description: Company/organization name
+      type: object
+      required:
+      - email
+      - password
+      - full_name
+      title: RegisterRequest
+      description: User registration request
+    StockAdjustmentRequest:
+      properties:
+        inventory_item_id:
+          type: integer
+          title: Inventory Item Id
+        quantity_change:
+          type: number
+          title: Quantity Change
+          description: Positive for receipt, negative for adjustment
+        reason:
+          type: string
+          maxLength: 255
+          minLength: 1
+          title: Reason
+        notes:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Notes
+      type: object
+      required:
+      - inventory_item_id
+      - quantity_change
+      - reason
+      title: StockAdjustmentRequest
+    TenantCreate:
+      properties:
+        name:
+          type: string
+          maxLength: 120
+          minLength: 1
+          title: Name
+      type: object
+      required:
+      - name
+      title: TenantCreate
+    TenantResponse:
+      properties:
+        tenant_id:
+          type: integer
+          title: Tenant Id
+        name:
+          type: string
+          title: Name
+        active:
+          type: boolean
+          title: Active
+        created_at:
+          type: string
+          title: Created At
+      type: object
+      required:
+      - tenant_id
+      - name
+      - active
+      - created_at
+      title: TenantResponse
+    TenantUpdate:
+      properties:
+        name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Name
+        active:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Active
+      type: object
+      title: TenantUpdate
+    TokenResponse:
+      properties:
+        access_token:
+          type: string
+          title: Access Token
+          description: JWT access token (30 min expiry)
+        refresh_token:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Refresh Token
+          description: Refresh token (7 day expiry)
+        token_type:
+          type: string
+          title: Token Type
+          description: Token type (always 'bearer')
+          default: bearer
+        expires_in:
+          type: integer
+          title: Expires In
+          description: Access token expiry in seconds
+      type: object
+      required:
+      - access_token
+      - expires_in
+      title: TokenResponse
+      description: Token response with access and refresh tokens
+      example:
+        access_token: eyJhbGc...
+        expires_in: 1800
+        refresh_token: eyJhbGc...
+        token_type: bearer
+    TransferRequest:
+      properties:
+        source_inventory_id:
+          type: integer
+          title: Source Inventory Id
+        destination_location_id:
+          type: integer
+          title: Destination Location Id
+        product_id:
+          type: integer
+          title: Product Id
+        quantity:
+          type: number
+          exclusiveMinimum: 0.0
+          title: Quantity
+        reason:
+          type: string
+          maxLength: 255
+          minLength: 1
+          title: Reason
+      type: object
+      required:
+      - source_inventory_id
+      - destination_location_id
+      - product_id
+      - quantity
+      - reason
+      title: TransferRequest
+    UserCreate:
+      properties:
+        tenant_id:
+          type: integer
+          title: Tenant Id
+        email:
+          type: string
+          format: email
+          title: Email
+        full_name:
+          type: string
+          maxLength: 255
+          minLength: 1
+          title: Full Name
+        password:
+          type: string
+          minLength: 8
+          title: Password
+        role:
+          $ref: '#/components/schemas/UserRole'
+          default: sales_agent
+      type: object
+      required:
+      - tenant_id
+      - email
+      - full_name
+      - password
+      title: UserCreate
+    UserResponse:
+      properties:
+        user_id:
+          type: integer
+          title: User Id
+        tenant_id:
+          type: integer
+          title: Tenant Id
+        email:
+          type: string
+          title: Email
+        full_name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Full Name
+        role:
+          type: string
+          title: Role
+        is_active:
+          type: boolean
+          title: Is Active
+        created_at:
+          type: string
+          title: Created At
+        last_login:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Last Login
+      type: object
+      required:
+      - user_id
+      - tenant_id
+      - email
+      - full_name
+      - role
+      - is_active
+      - created_at
+      - last_login
+      title: UserResponse
+    UserRole:
+      type: string
+      enum:
+      - admin
+      - tenant_manager
+      - warehouse_operator
+      - sales_agent
+      - auditor
+      title: UserRole
+      description: User roles for RBAC
+    UserUpdate:
+      properties:
+        full_name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Full Name
+        role:
+          anyOf:
+          - $ref: '#/components/schemas/UserRole'
+          - type: 'null'
+        is_active:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Is Active
+      type: object
+      title: UserUpdate
+    ValidationError:
+      properties:
+        loc:
+          items:
+            anyOf:
+            - type: string
+            - type: integer
+          type: array
+          title: Location
+        msg:
+          type: string
+          title: Message
+        type:
+          type: string
+          title: Error Type
+        input:
+          title: Input
+        ctx:
+          type: object
+          title: Context
+      type: object
+      required:
+      - loc
+      - msg
+      - type
+      title: ValidationError
+  securitySchemes:
+    HTTPBearer:
+      type: http
+      scheme: bearer

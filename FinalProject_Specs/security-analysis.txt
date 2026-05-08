@@ -1,0 +1,89 @@
+================================================================================
+LEANSTOCK KZ — THREAT MODEL & SECURITY ARCHITECTURE (1–2 PAGES)
+================================================================================
+Document version: 1.0
+
+--------------------------------------------------------------------------------
+1. SYSTEM CONTEXT (TRUST BOUNDARIES)
+--------------------------------------------------------------------------------
+Clients (web, mobile, Postman) → HTTPS-terminated API → PostgreSQL / Redis.
+Secrets never embedded in source; configuration validated at boot.
+
+--------------------------------------------------------------------------------
+2. STRIDE ANALYSIS
+--------------------------------------------------------------------------------
+S — Spoofing
+  • Threat: attacker forges JWT or reuses stolen refresh token.
+  • Controls: HS512 (or RS256) with strong SECRET_KEY; short-lived access tokens;
+    refresh tokens stored as SHA-256 hashes only; optional token binding (aud, iss).
+  • Secret rotation: maintain overlapping keys (kid header) or rotate SECRET_KEY
+    on schedule; force re-login by revoking all refresh tokens version bump on
+    security_incident flag in settings.
+
+T — Tampering
+  • Threat: SQL injection, mass assignment, body parameter tampering (e.g., role).
+  • Controls: SQLModel/SQLAlchemy only (parameterized); Pydantic schemas with
+    extra=forbid; RBAC enforces role changes only via admin service path; tenant_id
+    never from client JSON.
+
+R — Repudiation
+  • Threat: insider denies performing high-risk action (large transfer).
+  • Controls: append-only audit_log (INSERT-only via service; no UPDATE route);
+    store actor_user_id, tenant_id, IP, request_id hash; movements link to user.
+
+D — Denial of Service
+  • Threat: credential stuffing on /auth/login; inventory list scraping.
+  • Controls: Redis token bucket — 5 req/min/IP on /auth/register and /auth/login;
+    stricter bucket for anonymous; per-tenant soft cap on list endpoints (limit max 100);
+    worker isolation for batch decay jobs.
+
+I — Information Disclosure
+  • Threat: stack traces leak schema; verbose errors on 422.
+  • Controls: production DEBUG=false; generic 500 body; log detail server-side only.
+
+E — Elevation of Privilege
+  • Threat: warehouse user calls tenant admin endpoints.
+  • Controls: RBAC dependency matrix; forbidden returns 403 (not 401); separate
+    dependency require_tenant_admin for destructive tenant routes.
+
+--------------------------------------------------------------------------------
+3. AUTHORIZATION MODEL (RBAC)
+--------------------------------------------------------------------------------
+Roles: tenant_admin, store_manager, warehouse_operator, auditor.
+Matrix (abbrev):
+  • transfers POST: warehouse_operator, tenant_admin
+  • dead-stock-policy PUT: tenant_admin
+  • locations POST: tenant_admin, store_manager
+  • inventory GET: all except blocked deactivated users
+
+Implementation: FastAPI Depends chain loads User + verifies role set.
+
+--------------------------------------------------------------------------------
+4. SECRET MANAGEMENT (E.G. KASPI PAY — FUTURE)
+--------------------------------------------------------------------------------
+• Keys for payment gateways stored only in environment / secrets manager.
+• Pydantic Settings validates presence and minimum entropy at startup.
+• Separate keys per environment; no shared prod/staging secrets.
+• CI uses GitHub Actions secrets; never echo in logs.
+
+--------------------------------------------------------------------------------
+5. CORS & TRANSPORT
+--------------------------------------------------------------------------------
+• allow_origins whitelist from env; credentials enabled only for known SPA origins.
+• HSTS and security headers middleware in production reverse proxy.
+
+--------------------------------------------------------------------------------
+6. FILE UPLOAD (IF ADDED LATER)
+--------------------------------------------------------------------------------
+• Not in LeanStock MVP; if product images added: magic-byte validation, size cap,
+  virus scan hook (phase 2).
+
+--------------------------------------------------------------------------------
+7. RESIDUAL RISKS
+--------------------------------------------------------------------------------
+• Tenant isolation relies on app discipline until RLS enabled.
+• Insider with DB access bypasses API controls — operational controls required.
+
+================================================================================
+END OF DOCUMENT
+================================================================================

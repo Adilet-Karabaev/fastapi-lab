@@ -1,0 +1,49 @@
+leanstock-backend/
+├── app/                          # Main application source code
+│   ├── __init__.py
+│   ├── main.py                   # FastAPI app instance and lifespan events
+│   ├── config.py                 # Pydantic Settings for env vars and environment validation
+│   ├── database.py               # SQLModel engine, session, and connection helpers
+│   ├── models/                   # SQLModel ORM models for database schema
+│   │   ├── __init__.py
+│   │   ├── audit.py
+│   │   ├── inventory.py
+│   │   ├── order.py
+│   │   ├── product.py
+│   │   ├── tenant.py
+│   │   └── user.py
+│   ├── routers/                  # API route declarations grouped by resource
+│   │   ├── __init__.py
+│   │   ├── auth.py
+│   │   ├── audit.py
+│   │   ├── inventory.py
+│   │   ├── orders.py
+│   │   ├── products.py
+│   │   └── tenants.py
+│   ├── services/                 # Business services and transaction logic
+│   │   ├── auth_service.py
+│   │   ├── inventory_service.py
+│   │   ├── order_service.py
+│   │   └── tenancy_service.py
+│   └── core/                     # Reusable infrastructure utilities
+│       ├── cache.py              # Redis helpers and lock manager
+│       ├── security.py           # Password hashing, JWT, RBAC, middleware
+│       ├── exceptions.py         # Custom exception classes and handlers
+│       └── validators.py         # Complex domain validation helpers
+├── migrations/                   # Alembic migration history and revisions
+├── tasks/                        # Scheduled or background job definitions
+│   └── dead_stock.py             # Dead stock decay cron logic
+├── tests/                        # Unit and integration tests
+│   ├── test_auth.py
+│   ├── test_inventory.py
+│   ├── test_orders.py
+│   └── test_tenancy.py
+├── .env.example                  # Example environment variable template
+├── requirements.txt              # Python dependencies
+├── README.md                     # Project description and setup instructions
+├── openapi.yaml                  # API contract specification
+├── features-specification.txt    # Functional requirements and user stories
+├── architecture.txt              # System architecture and tech stack rationale
+├── database-schema.txt           # Database design, models, migration strategy
+├── security-analysis.txt         # Threat model and security controls
+└── project-structure.txt         # Physical file tree and folder responsibilities

@@ -1,0 +1,652 @@
+openapi: 3.0.3
+info:
+  title: LeanStock KZ API
+  version: 1.0.0
+  description: |
+    Multi-tenant inventory API. Cursor-based list pagination.
+    Authenticated endpoints require Bearer JWT unless noted.
+servers:
+  - url: http://localhost:8000
+    description: Local development
+tags:
+  - name: auth
+  - name: users
+  - name: locations
+  - name: products
+  - name: inventory
+  - name: transfers
+  - name: movements
+  - name: policies
+  - name: health
+
+security:
+  - bearerAuth: []
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    CursorParam:
+      name: cursor
+      in: query
+      required: false
+      schema:
+        type: string
+        nullable: true
+      description: Opaque cursor from previous response; omit for first page.
+    LimitParam:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    SortParam:
+      name: sort
+      in: query
+      required: false
+      schema:
+        type: string
+        example: "-created_at"
+      description: Prefix - for descending; allowed fields per resource.
+  schemas:
+    ErrorDetail:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          example: VALIDATION_ERROR
+        message:
+          type: string
+          example: "email: field required"
+        field:
+          type: string
+          nullable: true
+          example: email
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          $ref: "#/components/schemas/ErrorDetail"
+        request_id:
+          type: string
+          nullable: true
+          example: "req_01jqzexample"
+    AuthTokens:
+      type: object
+      required: [access_token, refresh_token, token_type, expires_in]
+      properties:
+        access_token:
+          type: string
+          example: "eyJhbGciOiJIUzUxMiJ9.eyJzdWIiOiIxIn0.sig"
+        refresh_token:
+          type: string
+          example: "rt_opaque_k7pl9xq..."
+        token_type:
+          type: string
+          example: bearer
+        expires_in:
+          type: integer
+          example: 900
+    UserPublic:
+      type: object
+      properties:
+        id: { type: integer, example: 1 }
+        email: { type: string, format: email, example: "admin@acme.kz" }
+        full_name: { type: string, example: "Aigerim Suleimenova" }
+        role:
+          type: string
+          enum: [tenant_admin, store_manager, warehouse_operator, auditor]
+        tenant_id: { type: integer, example: 10 }
+    RegisterRequest:
+      type: object
+      required: [email, password, full_name, tenant_name]
+      properties:
+        email: { type: string, format: email, example: "ops@acme.kz" }
+        password:
+          type: string
+          format: password
+          minLength: 8
+          example: "Str0ng!Kz"
+        full_name: { type: string, example: "Daniyar Ali" }
+        tenant_name: { type: string, example: "ACME Retail LLP" }
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, format: password, example: "Str0ng!Kz" }
+    RefreshRequest:
+      type: object
+      required: [refresh_token]
+      properties:
+        refresh_token: { type: string, example: "rt_opaque_k7pl9xq..." }
+    Location:
+      type: object
+      properties:
+        id: { type: integer, example: 3 }
+        code: { type: string, example: "WH-ALA-01" }
+        name: { type: string, example: "Almaty Central Warehouse" }
+        kind: { type: string, enum: [warehouse, store] }
+        is_active: { type: boolean, example: true }
+    LocationCreate:
+      type: object
+      required: [code, name, kind]
+      properties:
+        code: { type: string, example: "ST-SHOP-07" }
+        name: { type: string, example: "Green Mall Store" }
+        kind: { type: string, enum: [warehouse, store] }
+    Product:
+      type: object
+      properties:
+        id: { type: integer, example: 101 }
+        name: { type: string, example: "Organic Flour 5kg" }
+        is_active: { type: boolean, example: true }
+    ProductCreate:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, example: "Sunflower Oil 1L" }
+        description: { type: string, nullable: true, example: "Refined, domestic" }
+    VariantMatrixRequest:
+      type: object
+      required: [attributes]
+      properties:
+        attributes:
+          type: object
+          additionalProperties:
+            type: array
+            items: { type: string }
+          example:
+            size: ["S", "M", "L"]
+            color: ["red", "blue"]
+            material: ["cotton"]
+    InventoryBalance:
+      type: object
+      properties:
+        variant_id: { type: integer, example: 4402 }
+        sku: { type: string, example: "TEE-S-RED-COT" }
+        location_id: { type: integer, example: 3 }
+        quantity_on_hand: { type: integer, example: 48 }
+    TransferLine:
+      type: object
+      required: [variant_id, quantity]
+      properties:
+        variant_id: { type: integer, example: 4402 }
+        quantity: { type: integer, minimum: 1, example: 6 }
+    TransferCreate:
+      type: object
+      required: [from_location_id, to_location_id, lines]
+      properties:
+        from_location_id: { type: integer, example: 3 }
+        to_location_id: { type: integer, example: 7 }
+        lines:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/TransferLine" }
+    TransferResult:
+      type: object
+      properties:
+        movement_id: { type: integer, example: 9001 }
+        status: { type: string, example: "completed" }
+    PaginatedInventory:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/InventoryBalance" }
+        next_cursor:
+          type: string
+          nullable: true
+          example: "eyJjIjoiMjAyNi0wMS0xNVQxMDowMDowMCswMDowMCIsImlkIjo0NDB9"
+    DeadStockPolicy:
+      type: object
+      properties:
+        enabled: { type: boolean, example: true }
+        threshold_days: { type: integer, example: 30 }
+        discount_step_percent: { type: string, example: "10.00" }
+        step_interval_hours: { type: integer, example: 72 }
+        max_discount_percent: { type: string, example: "50.00" }
+  responses:
+    BadRequest:
+      description: Bad request
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+          example:
+            error:
+              code: BAD_REQUEST
+              message: "from_location_id must differ from to_location_id"
+            request_id: "req_400_ex"
+    Unauthorized:
+      description: Unauthorized — missing or invalid access token
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+          example:
+            error:
+              code: UNAUTHORIZED
+              message: "Invalid or expired access token"
+            request_id: "req_401_ex"
+    Forbidden:
+      description: Forbidden — insufficient role
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+          example:
+            error:
+              code: FORBIDDEN
+              message: "warehouse_operator role required"
+            request_id: "req_403_ex"
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+          example:
+            error:
+              code: NOT_FOUND
+              message: "Location 99 not found for tenant"
+            request_id: "req_404_ex"
+    Conflict:
+      description: Conflict — duplicate or idempotency replay mismatch
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+          example:
+            error:
+              code: CONFLICT
+              message: "SKU already exists for tenant"
+            request_id: "req_409_ex"
+    Unprocessable:
+      description: Validation error (request body or query)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+          example:
+            error:
+              code: UNPROCESSABLE_ENTITY
+              message: "password: ensure this value has at least 8 characters"
+              field: password
+            request_id: "req_422_ex"
+    ServerError:
+      description: Internal server error
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+          example:
+            error:
+              code: INTERNAL_ERROR
+              message: "An unexpected error occurred"
+            request_id: "req_500_ex"
+
+paths:
+  /health:
+    get:
+      tags: [health]
+      summary: Liveness
+      security: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+        "500": { $ref: "#/components/responses/ServerError" }
+
+  /api/v1/auth/register:
+    post:
+      tags: [auth]
+      summary: Register first tenant admin (bootstrap) or invited user
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegisterRequest" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: "#/components/schemas/UserPublic" }
+                  tokens: { $ref: "#/components/schemas/AuthTokens" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "500": { $ref: "#/components/responses/ServerError" }
+
+  /api/v1/auth/login:
+    post:
+      tags: [auth]
+      summary: Login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LoginRequest" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: "#/components/schemas/UserPublic" }
+                  tokens: { $ref: "#/components/schemas/AuthTokens" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "500": { $ref: "#/components/responses/ServerError" }
+
+  /api/v1/auth/refresh:
+    post:
+      tags: [auth]
+      summary: Refresh access token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RefreshRequest" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthTokens" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "500": { $ref: "#/components/responses/ServerError" }
+
+  /api/v1/auth/logout:
+    post:
+      tags: [auth]
+      summary: Revoke refresh token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RefreshRequest" }
+      responses:
+        "204":
+          description: No content
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "500": { $ref: "#/components/responses/ServerError" }
+
+  /api/v1/me:
+    get:
+      tags: [users]
+      summary: Current user profile
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserPublic" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/ServerError" }
+
+  /api/v1/locations:
+    get:
+      tags: [locations]
+      summary: List locations (cursor pagination)
+      parameters:
+        - $ref: "#/components/parameters/CursorParam"
+        - $ref: "#/components/parameters/LimitParam"
+        - $ref: "#/components/parameters/SortParam"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Location" }
+                  next_cursor:
+                    type: string
+                    nullable: true
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "500": { $ref: "#/components/responses/ServerError" }
+    post:
+      tags: [locations]
+      summary: Create location
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LocationCreate" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Location" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "500": { $ref: "#/components/responses/ServerError" }
+
+  /api/v1/products:
+    get:
+      tags: [products]
+      summary: List products (cursor pagination)
+      parameters:
+        - $ref: "#/components/parameters/CursorParam"
+        - $ref: "#/components/parameters/LimitParam"
+        - $ref: "#/components/parameters/SortParam"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Product" }
+                  next_cursor:
+                    type: string
+                    nullable: true
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "500": { $ref: "#/components/responses/ServerError" }
+    post:
+      tags: [products]
+      summary: Create product
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProductCreate" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Product" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "500": { $ref: "#/components/responses/ServerError" }
+
+  /api/v1/products/{product_id}/variants/matrix:
+    post:
+      tags: [products]
+      summary: Generate SKU matrix from attribute map
+      parameters:
+        - name: product_id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VariantMatrixRequest" }
+      responses:
+        "201":
+          description: Created variants
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  created_count: { type: integer, example: 6 }
+                  skus:
+                    type: array
+                    items: { type: string, example: "TEE-M-BLU-COT" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "500": { $ref: "#/components/responses/ServerError" }
+
+  /api/v1/inventory:
+    get:
+      tags: [inventory]
+      summary: List balances (cursor pagination)
+      parameters:
+        - $ref: "#/components/parameters/CursorParam"
+        - $ref: "#/components/parameters/LimitParam"
+        - name: location_id
+          in: query
+          schema: { type: integer }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PaginatedInventory" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "500": { $ref: "#/components/responses/ServerError" }
+
+  /api/v1/transfers:
+    post:
+      tags: [transfers]
+      summary: Atomic stock transfer between two locations
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TransferCreate" }
+      responses:
+        "201":
+          description: Transfer completed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TransferResult" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "500": { $ref: "#/components/responses/ServerError" }
+
+  /api/v1/movements:
+    get:
+      tags: [movements]
+      summary: List stock movements (cursor pagination)
+      parameters:
+        - $ref: "#/components/parameters/CursorParam"
+        - $ref: "#/components/parameters/LimitParam"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer, example: 9001 }
+                        from_location_id: { type: integer }
+                        to_location_id: { type: integer }
+                        movement_type: { type: string, example: transfer }
+                  next_cursor:
+                    type: string
+                    nullable: true
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "500": { $ref: "#/components/responses/ServerError" }
+
+  /api/v1/tenant/dead-stock-policy:
+    get:
+      tags: [policies]
+      summary: Get dead-stock decay policy
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeadStockPolicy" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/ServerError" }
+    put:
+      tags: [policies]
+      summary: Update dead-stock decay policy
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DeadStockPolicy" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeadStockPolicy" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "500": { $ref: "#/components/responses/ServerError" }
