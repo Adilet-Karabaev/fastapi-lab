@@ -163,23 +163,15 @@ def get_tenants(
         raise HTTPException(status_code=403, detail='Only admins can view all tenants')
     
     tenants = session.exec(select(Tenant)).all()
-    return tenants
-
-
-@router.get('/{tenant_id}', response_model=TenantResponse)
-def get_tenant(
-    tenant_id: int,
-    session: Session = Depends(get_session),
-    current_user: User = Depends(get_current_user)
-):
-    tenant = session.get(Tenant, tenant_id)
-    if not tenant:
-        raise HTTPException(status_code=404, detail='Tenant not found')
-    
-    if current_user.role != UserRole.admin and current_user.tenant_id != tenant_id:
-        raise HTTPException(status_code=403, detail='Access denied')
-    
-    return tenant
+    return [
+        TenantResponse(
+            tenant_id=tenant.tenant_id,
+            name=tenant.name,
+            active=tenant.active,
+            created_at=tenant.created_at.isoformat()
+        )
+        for tenant in tenants
+    ]
 
 
 @router.put('/{tenant_id}', response_model=TenantResponse)
@@ -195,11 +187,30 @@ def update_tenant(
     tenant = session.get(Tenant, tenant_id)
     if not tenant:
         raise HTTPException(status_code=404, detail='Tenant not found')
-    
+
+    old_name = tenant.name
     tenant.name = tenant_update.name
+    session.add(tenant)
     session.commit()
     session.refresh(tenant)
-    return tenant
+
+    audit = AuditLog(
+        tenant_id=tenant.tenant_id,
+        user_id=current_user.user_id,
+        action="UPDATE",
+        entity_type="Tenant",
+        entity_id=tenant.tenant_id,
+        changes={"name": (old_name, tenant_update.name)}
+    )
+    session.add(audit)
+    session.commit()
+
+    return TenantResponse(
+        tenant_id=tenant.tenant_id,
+        name=tenant.name,
+        active=tenant.active,
+        created_at=tenant.created_at.isoformat()
+    )
 
 
 @router.delete('/{tenant_id}')
@@ -214,7 +225,18 @@ def delete_tenant(
     tenant = session.get(Tenant, tenant_id)
     if not tenant:
         raise HTTPException(status_code=404, detail='Tenant not found')
-    
-    session.delete(tenant)
+
+    tenant.active = False
+    session.add(tenant)
+
+    audit = AuditLog(
+        tenant_id=tenant.tenant_id,
+        user_id=current_user.user_id,
+        action="DELETE",
+        entity_type="Tenant",
+        entity_id=tenant.tenant_id,
+        changes={"active": (True, False)}
+    )
+    session.add(audit)
     session.commit()
-    return {'message': 'Tenant deleted'}
+    return {'message': 'Tenant deactivated'}

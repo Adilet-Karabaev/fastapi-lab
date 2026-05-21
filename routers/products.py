@@ -40,6 +40,20 @@ class ProductUpdate(BaseModel):
     active: Optional[bool] = None
 
 
+def product_response(product: Product) -> ProductResponse:
+    return ProductResponse(
+        product_id=product.product_id,
+        tenant_id=product.tenant_id,
+        sku=product.sku,
+        name=product.name,
+        category=product.category.value,
+        unit_price=product.unit_price,
+        unit_of_measure=product.unit_of_measure,
+        active=product.active,
+        created_at=product.created_at.isoformat()
+    )
+
+
 @router.post("", response_model=ProductResponse, status_code=status.HTTP_201_CREATED)
 async def create_product(
     payload: ProductCreate,
@@ -95,45 +109,7 @@ async def create_product(
     session.add(audit)
     session.commit()
     
-    return ProductResponse(
-        product_id=product.product_id,
-        tenant_id=product.tenant_id,
-        sku=product.sku,
-        name=product.name,
-        category=product.category.value,
-        unit_price=product.unit_price,
-        unit_of_measure=product.unit_of_measure,
-        active=product.active,
-        created_at=product.created_at.isoformat()
-    )
-
-
-@router.get("/{product_id}", response_model=ProductResponse)
-async def get_product(
-    product_id: int,
-    current_user: User = Depends(get_current_user),
-    session: Session = Depends(get_session),
-):
-    """Get product details"""
-    product = session.get(Product, product_id)
-    if not product:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
-    
-    # Verify tenant access
-    if current_user.tenant_id != product.tenant_id and current_user.role != UserRole.admin:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
-    
-    return ProductResponse(
-        product_id=product.product_id,
-        tenant_id=product.tenant_id,
-        sku=product.sku,
-        name=product.name,
-        category=product.category.value,
-        unit_price=product.unit_price,
-        unit_of_measure=product.unit_of_measure,
-        active=product.active,
-        created_at=product.created_at.isoformat()
-    )
+    return product_response(product)
 
 
 @router.get("/tenant/{tenant_id}", response_model=List[ProductResponse])
@@ -157,19 +133,27 @@ async def list_products(
     ).all()
     
     return [
-        ProductResponse(
-            product_id=p.product_id,
-            tenant_id=p.tenant_id,
-            sku=p.sku,
-            name=p.name,
-            category=p.category.value,
-            unit_price=p.unit_price,
-            unit_of_measure=p.unit_of_measure,
-            active=p.active,
-            created_at=p.created_at.isoformat()
-        )
+        product_response(p)
         for p in products
     ]
+
+
+@router.get("/{product_id}", response_model=ProductResponse)
+async def get_product(
+    product_id: int,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """Get product details"""
+    product = session.get(Product, product_id)
+    if not product:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    
+    # Verify tenant access
+    if current_user.tenant_id != product.tenant_id and current_user.role != UserRole.admin:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
+    
+    return product_response(product)
 
 
 @router.patch("/{product_id}", response_model=ProductResponse)
@@ -230,43 +214,7 @@ async def update_product(
         session.add(audit)
         session.commit()
     
-    return ProductResponse(
-        product_id=product.product_id,
-        tenant_id=product.tenant_id,
-        sku=product.sku,
-        name=product.name,
-        category=product.category.value,
-        unit_price=product.unit_price,
-        unit_of_measure=product.unit_of_measure,
-        active=product.active,
-        created_at=product.created_at.isoformat()
-    )
-
-
-@router.post('/', response_model=ProductResponse)
-def create_product(
-    product: ProductCreate,
-    session: Session = Depends(get_session),
-    current_user: User = Depends(get_current_user)
-):
-    if current_user.role not in [UserRole.admin, UserRole.tenant_manager, UserRole.warehouse_operator]:
-        raise HTTPException(status_code=403, detail='Access denied')
-    
-    tenant_id = current_user.tenant_id
-    db_product = Product(
-        tenant_id=tenant_id,
-        supplier_id=product.supplier_id,
-        sku=product.sku,
-        name=product.name,
-        category=product.category,
-        unit_price=product.unit_price,
-        unit_of_measure=product.unit_of_measure,
-        metadata=product.metadata
-    )
-    session.add(db_product)
-    session.commit()
-    session.refresh(db_product)
-    return db_product
+    return product_response(product)
 
 
 @router.get('/', response_model=List[ProductResponse])
@@ -276,44 +224,7 @@ def get_products(
 ):
     query = select(Product).where(Product.tenant_id == current_user.tenant_id)
     products = session.exec(query).all()
-    return products
-
-
-@router.get('/{product_id}', response_model=ProductResponse)
-def get_product(
-    product_id: int,
-    session: Session = Depends(get_session),
-    current_user: User = Depends(get_current_user)
-):
-    product = session.get(Product, product_id)
-    if not product:
-        raise HTTPException(status_code=404, detail='Product not found')
-    
-    if current_user.tenant_id != product.tenant_id:
-        raise HTTPException(status_code=403, detail='Access denied')
-    
-    return product
-
-
-@router.put('/{product_id}', response_model=ProductResponse)
-def update_product(
-    product_id: int,
-    product_update: ProductCreate,
-    session: Session = Depends(get_session),
-    current_user: User = Depends(get_current_user)
-):
-    product = session.get(Product, product_id)
-    if not product:
-        raise HTTPException(status_code=404, detail='Product not found')
-    
-    if current_user.tenant_id != product.tenant_id:
-        raise HTTPException(status_code=403, detail='Access denied')
-    
-    for field, value in product_update.dict().items():
-        setattr(product, field, value)
-    session.commit()
-    session.refresh(product)
-    return product
+    return [product_response(product) for product in products]
 
 
 @router.delete('/{product_id}')

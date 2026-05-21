@@ -1,4 +1,4 @@
-LeanStock Sprint Defense Runbook (3-hour submission mode)
+LeanStock Sprint Defense Runbook 
 =========================================================
 
 Actual implemented endpoints in this repository:

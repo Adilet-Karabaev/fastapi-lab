@@ -18,15 +18,19 @@ class Settings(BaseSettings):
     APP_NAME: str = "LeanStock Inventory SaaS"
     API_PREFIX: str = "/api"
     DEBUG: bool = True
+    ENVIRONMENT: str = "development"
     VERSION: str = "1.0.0"
     
     # =====================================
     # JWT & SECURITY
     # =====================================
     SECRET_KEY: str = "change-me-in-env-do-not-use-in-production"
+    JWT_SECRET_KEY: str = ""
+    JWT_REFRESH_SECRET_KEY: str = ""
     JWT_ALGORITHM: str = "HS512"
     JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     JWT_REFRESH_TOKEN_EXPIRE_DAYS: int = 7
+    EMAIL_VERIFICATION_REQUIRED: bool = False
     
     # =====================================
     # REDIS (for rate limiting, caching, locks)
@@ -68,6 +72,15 @@ class Settings(BaseSettings):
     # FRONTEND
     # =====================================
     FRONTEND_URL: str = "http://localhost:5173"
+    BACKEND_PORT: int = 8000
+    FRONTEND_PORT: int = 8080
+
+    # =====================================
+    # EMAIL
+    # =====================================
+    EMAIL_PROVIDER: str = "sendgrid"
+    EMAIL_API_KEY: str = ""
+    EMAIL_FROM_ADDRESS: str = "noreply@example.com"
     
     # =====================================
     # DATABASE POOL (PostgreSQL)
@@ -94,6 +107,23 @@ class Settings(BaseSettings):
     LOW_STOCK_THRESHOLD: int = 10
     DEAD_STOCK_DAYS: int = 30
     DEAD_STOCK_DISCOUNT_PERCENT: float = 10.0
+
+    def model_post_init(self, __context):
+        if self.JWT_SECRET_KEY:
+            self.SECRET_KEY = self.JWT_SECRET_KEY
+
+        if self.ENVIRONMENT == "production":
+            missing = []
+            if not self.SECRET_KEY or self.SECRET_KEY == "change-me-in-env-do-not-use-in-production":
+                missing.append("JWT_SECRET_KEY")
+            if not self.JWT_REFRESH_SECRET_KEY:
+                missing.append("JWT_REFRESH_SECRET_KEY")
+            if not self.EMAIL_API_KEY:
+                missing.append("EMAIL_API_KEY")
+            if not self.EMAIL_VERIFICATION_REQUIRED:
+                missing.append("EMAIL_VERIFICATION_REQUIRED=true")
+            if missing:
+                raise ValueError(f"Missing required production environment variables: {', '.join(missing)}")
     
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

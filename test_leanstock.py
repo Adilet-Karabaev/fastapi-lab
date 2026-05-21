@@ -20,7 +20,7 @@ from main import app
 from database import get_session
 from models import (
     Tenant, User, UserRole, WarehouseLocation, Product, ProductCategory,
-    InventoryItem, Order, OrderLine, OrderStatus, AuditLog
+    InventoryItem, Order, OrderLine, OrderStatus, AuditLog, Supplier
 )
 from auth_utils import get_password_hash
 from jwt_utils import create_access_token
@@ -184,6 +184,66 @@ class TestAuthentication:
         data = response.json()
         assert data["email"] == "test@example.com"
         assert data["role"] == "admin"
+
+    def test_email_verification_blocks_login_until_verified(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ):
+        """When verification is required, newly registered users cannot log in until token verification."""
+        import routers.auth as auth_router
+
+        monkeypatch.setattr(auth_router.settings, "EMAIL_VERIFICATION_REQUIRED", True)
+        monkeypatch.setattr(auth_router, "generate_url_token", lambda: "fixed-verification-token")
+
+        queued_emails = []
+        monkeypatch.setattr(auth_router, "enqueue_email", lambda **job: queued_emails.append(job))
+
+        register_response = client.post("/api/auth/register", json={
+            "email": "verify-required@example.com",
+            "password": "SecurePass123!",
+            "full_name": "Verify Required",
+            "company_name": "Verification Co",
+        })
+        assert register_response.status_code == 201
+        assert queued_emails
+        assert queued_emails[0]["event_type"] == "auth.email_verification"
+
+        login_before_verify = client.post("/api/auth/login", json={
+            "email": "verify-required@example.com",
+            "password": "SecurePass123!",
+        })
+        assert login_before_verify.status_code == 403
+
+        verify_response = client.post("/api/auth/verify-email", json={
+            "token": "fixed-verification-token"
+        })
+        assert verify_response.status_code == 200
+
+        login_after_verify = client.post("/api/auth/login", json={
+            "email": "verify-required@example.com",
+            "password": "SecurePass123!",
+        })
+        assert login_after_verify.status_code == 200
+
+    def test_password_reset_enqueues_email_job(
+        self, client: TestClient, test_user: User, monkeypatch: pytest.MonkeyPatch
+    ):
+        """Password reset endpoint must enqueue an email job without exposing account existence."""
+        import routers.auth as auth_router
+
+        queued_emails = []
+        monkeypatch.setattr(auth_router, "generate_url_token", lambda: "fixed-reset-token")
+        monkeypatch.setattr(auth_router, "enqueue_email", lambda **job: queued_emails.append(job))
+
+        response = client.post("/api/auth/password-reset/request", json={"email": test_user.email})
+        assert response.status_code == 200
+        assert queued_emails
+        assert queued_emails[0]["event_type"] == "auth.password_reset"
+
+        confirm = client.post("/api/auth/password-reset/confirm", json={
+            "token": "fixed-reset-token",
+            "new_password": "NewSecurePass123!",
+        })
+        assert confirm.status_code == 200
 
 
 # ===================== INVENTORY TESTS =====================
@@ -401,6 +461,46 @@ class TestOrders:
         )
         assert response.status_code == 200
         assert response.json()["status"] == "reserved"
+
+
+class TestSupplierWorkflow:
+    def test_purchase_order_enqueues_supplier_confirmation_email(
+        self, client: TestClient, session: Session, test_tenant: Tenant,
+        test_location: WarehouseLocation, test_product: Product,
+        auth_headers: dict, monkeypatch: pytest.MonkeyPatch
+    ):
+        """Purchase order workflow must queue a supplier confirmation business email."""
+        import routers.suppliers as suppliers_router
+
+        queued_emails = []
+        monkeypatch.setattr(suppliers_router, "enqueue_email", lambda **job: queued_emails.append(job))
+
+        supplier = Supplier(
+            tenant_id=test_tenant.tenant_id,
+            name="Email Supplier",
+            contact_email="supplier@example.com",
+        )
+        session.add(supplier)
+        session.commit()
+        session.refresh(supplier)
+
+        response = client.post(
+            f"/api/suppliers/{supplier.supplier_id}/purchase-orders",
+            json={
+                "tenant_id": test_tenant.tenant_id,
+                "location_id": test_location.location_id,
+                "lines": [{
+                    "product_id": test_product.product_id,
+                    "quantity": 3,
+                    "unit_price": 80,
+                }],
+                "notes": "Test purchase order",
+            },
+            headers=auth_headers,
+        )
+        assert response.status_code == 201
+        assert queued_emails
+        assert queued_emails[0]["event_type"] == "purchase_order.confirmation"
 
 
 # ===================== AUDIT TESTS =====================

@@ -229,6 +229,26 @@ class RefreshToken(SQLModel, table=True):
     user: Optional[User] = Relationship(back_populates='refresh_tokens')
 
 
+class EmailVerificationToken(SQLModel, table=True):
+    """One-time token used to activate a newly registered account."""
+    token_id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key='user.user_id', index=True)
+    token_hash: str = Field(unique=True, index=True)
+    expires_at: datetime = Field(index=True)
+    used: bool = Field(default=False, index=True)
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class PasswordResetToken(SQLModel, table=True):
+    """One-time token used for password reset by email."""
+    token_id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key='user.user_id', index=True)
+    token_hash: str = Field(unique=True, index=True)
+    expires_at: datetime = Field(index=True)
+    used: bool = Field(default=False, index=True)
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+
+
 class AuditLog(SQLModel, table=True):
     """Immutable audit trail for compliance"""
     audit_id: Optional[int] = Field(default=None, primary_key=True)

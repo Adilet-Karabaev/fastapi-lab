@@ -11,11 +11,21 @@ from auth_utils import (
     hash_token,
     verify_password,
 )
+from config import settings
 from database import get_session
+from email_service import enqueue_email, generate_url_token
 from jwt_utils import create_access_token, create_refresh_token, decode_token
 from lib.rate_limit import limiter
-from models import RefreshToken, Tenant, User, UserRole
-from schemas.auth import LoginRequest, RefreshTokenRequest, RegisterRequest, TokenResponse
+from models import EmailVerificationToken, PasswordResetToken, RefreshToken, Tenant, User, UserRole
+from schemas.auth import (
+    LoginRequest,
+    PasswordResetConfirm,
+    PasswordResetRequest,
+    RefreshTokenRequest,
+    RegisterRequest,
+    TokenResponse,
+    VerifyEmailRequest,
+)
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
 
@@ -51,11 +61,30 @@ async def register(
         full_name=payload.full_name,
         hashed_password=get_password_hash(payload.password),
         role=UserRole.admin,
-        is_active=True,
+        is_active=not settings.EMAIL_VERIFICATION_REQUIRED,
     )
     session.add(user)
+    session.flush()
+
+    verification_token = generate_url_token()
+    session.add(
+        EmailVerificationToken(
+            user_id=user.user_id,
+            token_hash=hash_token(verification_token),
+            expires_at=datetime.utcnow() + timedelta(hours=24),
+            used=False,
+        )
+    )
     session.commit()
     session.refresh(user)
+
+    verify_link = f"{settings.FRONTEND_URL}/?verify_token={verification_token}"
+    enqueue_email(
+        to_email=user.email,
+        subject="Verify your LeanStock account",
+        body=f"Welcome to LeanStock. Verify your account here: {verify_link}",
+        event_type="auth.email_verification",
+    )
 
     access_token = create_access_token(
         {
@@ -108,7 +137,7 @@ async def login(
         )
 
     if not user.is_active:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="User account is deactivated")
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="User account is inactive or email is not verified")
 
     user.last_login = datetime.utcnow()
     session.add(user)
@@ -195,6 +224,98 @@ async def refresh(
         token_type="bearer",
         expires_in=30 * 60,
     )
+
+
+@router.post("/verify-email", response_model=dict)
+async def verify_email(
+    payload: VerifyEmailRequest,
+    session: Session = Depends(get_session),
+):
+    token_hash = hash_token(payload.token)
+    db_token = session.exec(
+        select(EmailVerificationToken).where(
+            EmailVerificationToken.token_hash == token_hash,
+            EmailVerificationToken.used == False,
+        )
+    ).first()
+
+    if not db_token or db_token.expires_at < datetime.utcnow():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Verification token expired or invalid")
+
+    user = session.get(User, db_token.user_id)
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+
+    user.is_active = True
+    db_token.used = True
+    session.add(user)
+    session.add(db_token)
+    session.commit()
+
+    return {"status": "verified", "email": user.email}
+
+
+@router.post("/password-reset/request", response_model=dict)
+@limiter.limit("5/minute")
+async def request_password_reset(
+    request: Request,
+    payload: PasswordResetRequest,
+    session: Session = Depends(get_session),
+):
+    user = session.exec(select(User).where(User.email == payload.email)).first()
+    if user:
+        reset_token = generate_url_token()
+        session.add(
+            PasswordResetToken(
+                user_id=user.user_id,
+                token_hash=hash_token(reset_token),
+                expires_at=datetime.utcnow() + timedelta(hours=1),
+                used=False,
+            )
+        )
+        session.commit()
+        reset_link = f"{settings.FRONTEND_URL}/?reset_token={reset_token}"
+        enqueue_email(
+            to_email=user.email,
+            subject="Reset your LeanStock password",
+            body=f"Use this link to reset your password: {reset_link}",
+            event_type="auth.password_reset",
+        )
+
+    return {"status": "ok", "message": "If the email exists, a password reset link was sent"}
+
+
+@router.post("/password-reset/confirm", response_model=dict)
+async def confirm_password_reset(
+    payload: PasswordResetConfirm,
+    session: Session = Depends(get_session),
+):
+    is_valid, strength_info = check_password_strength(payload.new_password)
+    if not is_valid:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"error": "Password does not meet strength requirements", "requirements": strength_info},
+        )
+
+    db_token = session.exec(
+        select(PasswordResetToken).where(
+            PasswordResetToken.token_hash == hash_token(payload.token),
+            PasswordResetToken.used == False,
+        )
+    ).first()
+    if not db_token or db_token.expires_at < datetime.utcnow():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Reset token expired or invalid")
+
+    user = session.get(User, db_token.user_id)
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+
+    user.hashed_password = get_password_hash(payload.new_password)
+    db_token.used = True
+    session.add(user)
+    session.add(db_token)
+    session.commit()
+    return {"status": "password_updated"}
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)

@@ -1,8 +1,27 @@
-CHECKLIST
+Final Project Self-Verification Checklist
 
-[ ] I validated openapi.yaml in editor.swagger.io
-[ ] I ran SQL schema through a syntax checker
-[ ] All documents include clear section headers or are formatted as .txt
-[ ] I used FastAPI with SQLModel and PostgreSQL 15+ in the architecture
-[ ] I documented transactions and ACID for inventory/order operations
-[ ] I included tenant isolation, rate limiting, and audit log design
+[ ] Application is live on DeployRocks/Render/Vercel with a public URL
+[ ] docker compose up boots backend + frontend + PostgreSQL 15 + Redis + worker
+[x] docker-compose.yml validates with docker compose config
+[x] Frontend source is in frontend/
+[x] Backend tests run with pytest
+[x] Swagger UI is available at /docs
+[x] Auth endpoints exist: register, login, me, refresh, logout
+[x] Email verification endpoints exist
+[x] Password reset endpoints exist
+[x] Redis-backed email queue code exists
+[x] Background job endpoints exist
+[x] Product catalog CRUD exists
+[x] Warehouse location endpoints exist
+[x] Inventory adjustment exists
+[x] Atomic inventory transfer exists with SELECT FOR UPDATE
+[x] Dead-stock decay job exists
+[x] Forecast/reorder suggestion endpoint exists
+[x] Supplier endpoints exist
+[x] Purchase order endpoint exists
+[x] Audit logs exist
+[x] No raw SQL is used in application code
+[ ] Real email provider variables are configured in production
+[ ] DEPLOYED_URL.txt contains the final deployed URL
+[ ] VIDEO_LINK.txt contains the final defense video link
+[ ] Postman collection is imported and all endpoint tabs are ready

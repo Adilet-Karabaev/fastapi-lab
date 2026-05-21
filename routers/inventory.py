@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlmodel import Session, select
 from auth_utils import get_current_user, require_role
 from database import get_session
+from email_service import enqueue_email
 from models import (
     InventoryItem, InventoryTransaction, Product, WarehouseLocation,
     User, UserRole, AuditLog
@@ -39,6 +40,17 @@ class TransferRequest(BaseModel):
     product_id: int
     quantity: float = Field(..., gt=0)
     reason: str = Field(..., min_length=1, max_length=255)
+
+
+class ReorderSuggestion(BaseModel):
+    inventory_item_id: int
+    product_id: int
+    location_id: int
+    on_hand_quantity: float
+    reserved_quantity: float
+    average_daily_sales: float
+    days_of_cover: float
+    recommended_reorder_quantity: float
 
 
 @router.get("/item/{inventory_item_id}", response_model=InventoryItemResponse)
@@ -177,6 +189,17 @@ async def adjust_stock(
     )
     session.add(audit)
     session.commit()
+
+    if item.on_hand_quantity - item.reserved_quantity <= 10:
+        enqueue_email(
+            to_email=current_user.email,
+            subject="LeanStock low stock alert",
+            body=(
+                f"Inventory item {item.inventory_item_id} is low. "
+                f"Available quantity: {item.on_hand_quantity - item.reserved_quantity}."
+            ),
+            event_type="inventory.low_stock_alert",
+        )
     
     return InventoryItemResponse(
         inventory_item_id=item.inventory_item_id,
@@ -291,6 +314,15 @@ async def transfer_stock(
         session.add(source_tx)
         session.add(dest_tx)
         session.commit()
+        enqueue_email(
+            to_email=current_user.email,
+            subject="LeanStock inventory transfer receipt",
+            body=(
+                f"Transferred {payload.quantity} units of product {payload.product_id} "
+                f"from inventory {source.inventory_item_id} to location {payload.destination_location_id}."
+            ),
+            event_type="inventory.transfer_receipt",
+        )
     except HTTPException:
         session.rollback()
         raise
@@ -343,3 +375,57 @@ async def get_transaction_history(
         }
         for tx in transactions
     ]
+
+
+@router.get("/forecast/reorder-suggestions", response_model=List[ReorderSuggestion])
+async def get_reorder_suggestions(
+    tenant_id: int,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """
+    Predictive reorder endpoint using a simple moving average over recent SALE transactions.
+    COMPLEXITY_REQ_4: Forecasting endpoint returning reorder suggestions.
+    """
+    if current_user.tenant_id != tenant_id and current_user.role != UserRole.admin:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
+
+    since = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+    # Keep this ORM-only: fetch recent transaction objects and aggregate in Python.
+    transactions = session.exec(
+        select(InventoryTransaction).where(
+            InventoryTransaction.tenant_id == tenant_id,
+            InventoryTransaction.transaction_type == "SALE",
+            InventoryTransaction.created_at >= since,
+        )
+    ).all()
+    sold_by_item: dict[int, float] = {}
+    for tx in transactions:
+        sold_by_item[tx.inventory_item_id] = sold_by_item.get(tx.inventory_item_id, 0.0) + abs(tx.quantity_change)
+
+    items = session.exec(select(InventoryItem).where(InventoryItem.tenant_id == tenant_id)).all()
+    suggestions: list[ReorderSuggestion] = []
+    for item in items:
+        average_daily_sales = sold_by_item.get(item.inventory_item_id, 0.0)
+        available = item.on_hand_quantity - item.reserved_quantity
+        days_of_cover = 999.0 if average_daily_sales == 0 else round(available / average_daily_sales, 2)
+        reorder_qty = 0.0
+        if available <= 10 or days_of_cover < 7:
+            target_stock = max(30.0, average_daily_sales * 14)
+            reorder_qty = max(0.0, round(target_stock - available, 2))
+
+        if reorder_qty > 0:
+            suggestions.append(
+                ReorderSuggestion(
+                    inventory_item_id=item.inventory_item_id,
+                    product_id=item.product_id,
+                    location_id=item.location_id,
+                    on_hand_quantity=item.on_hand_quantity,
+                    reserved_quantity=item.reserved_quantity,
+                    average_daily_sales=average_daily_sales,
+                    days_of_cover=days_of_cover,
+                    recommended_reorder_quantity=reorder_qty,
+                )
+            )
+
+    return suggestions

@@ -22,6 +22,22 @@ class RefreshTokenRequest(BaseModel):
     refresh_token: str = Field(..., description="Valid refresh token")
 
 
+class VerifyEmailRequest(BaseModel):
+    """Email verification request."""
+    token: str = Field(..., min_length=16, description="Verification token from email")
+
+
+class PasswordResetRequest(BaseModel):
+    """Request password reset email."""
+    email: EmailStr
+
+
+class PasswordResetConfirm(BaseModel):
+    """Set a new password using reset token."""
+    token: str = Field(..., min_length=16)
+    new_password: str = Field(..., min_length=8)
+
+
 class TokenResponse(BaseModel):
     """Token response with access and refresh tokens"""
     access_token: str = Field(..., description="JWT access token (30 min expiry)")

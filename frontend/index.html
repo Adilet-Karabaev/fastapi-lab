@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LeanStock Demo</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header>
+      <div>
+        <h1>LeanStock Demo</h1>
+        <p>FastAPI inventory backend demo UI</p>
+      </div>
+      <label>
+        API URL
+        <input id="apiBase" value="http://127.0.0.1:8000" />
+      </label>
+    </header>
+
+    <main>
+      <section>
+        <h2>Auth</h2>
+        <div class="grid">
+          <label>Email <input id="email" value="user@example.com" /></label>
+          <label>Password <input id="password" type="password" value="StrongPassword123" /></label>
+          <label>Email Token <input id="verifyToken" value="" /></label>
+          <label>Reset Token <input id="resetToken" value="" /></label>
+        </div>
+        <div class="actions">
+          <button id="registerBtn">Register</button>
+          <button id="verifyBtn">Verify Email</button>
+          <button id="loginBtn">Login</button>
+          <button id="passwordResetBtn">Request Reset</button>
+          <button id="passwordResetConfirmBtn">Confirm Reset</button>
+          <button id="meBtn">Me</button>
+          <button id="refreshBtn">Refresh</button>
+          <button id="logoutBtn">Logout</button>
+        </div>
+      </section>
+
+      <section>
+        <h2>Core Inventory Workflow</h2>
+        <div class="grid">
+          <label>Source Inventory ID <input id="sourceInventoryId" value="1" /></label>
+          <label>Destination Location ID <input id="destinationLocationId" value="2" /></label>
+          <label>Product ID <input id="productId" value="1" /></label>
+          <label>Quantity <input id="quantity" value="1" /></label>
+        </div>
+        <div class="actions">
+          <button id="inventoryByLocationBtn">List Source Location Inventory</button>
+          <button id="adjustBtn">Adjust Stock +5</button>
+          <button id="transferBtn">Transfer Stock</button>
+          <button id="transactionsBtn">Transaction History</button>
+          <button id="forecastBtn">Forecast Reorder</button>
+        </div>
+      </section>
+
+      <section>
+        <h2>Catalog And Locations</h2>
+        <div class="grid">
+          <label>Tenant ID <input id="tenantId" value="1" /></label>
+          <label>Location ID <input id="locationId" value="1" /></label>
+        </div>
+        <div class="actions">
+          <button id="tenantsBtn">List Tenants</button>
+          <button id="locationsBtn">List Locations</button>
+          <button id="productsBtn">List Products</button>
+          <button id="createProductBtn">Create Product</button>
+        </div>
+      </section>
+
+      <section>
+        <h2>Orders And Audit</h2>
+        <div class="grid">
+          <label>Order ID <input id="orderId" value="1" /></label>
+          <label>Supplier ID <input id="supplierId" value="1" /></label>
+          <label>Supplier Email <input id="supplierEmail" value="supplier@example.com" /></label>
+        </div>
+        <div class="actions">
+          <button id="createSupplierBtn">Create Supplier</button>
+          <button id="listSuppliersBtn">List Suppliers</button>
+          <button id="purchaseOrderBtn">Create Purchase Order</button>
+          <button id="createOrderBtn">Create Order</button>
+          <button id="reserveOrderBtn">Reserve Order</button>
+          <button id="completeOrderBtn">Complete Order</button>
+          <button id="auditBtn">Audit Summary</button>
+          <button id="jobBtn">Run Dead Stock Job</button>
+          <button id="queueStatusBtn">Email Queue Status</button>
+        </div>
+      </section>
+
+      <section>
+        <h2>Response</h2>
+        <pre id="output">Ready.</pre>
+      </section>
+    </main>
+
+    <script src="./app.js"></script>
+  </body>
+</html>

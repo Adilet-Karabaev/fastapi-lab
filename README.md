@@ -1,157 +1,146 @@
-# FastAPI Lab - Inventory Backend
+# LeanStock Backend + Frontend Demo
 
-This is my backend project for an inventory management system. I built it with FastAPI and SQLModel. The main idea is simple: a company can have users, warehouses, products, stock records, orders, and audit logs.
+This is my LeanStock project. It is an inventory backend for a company that has tenants, users, warehouses, products, stock balances, suppliers, purchase orders, sales orders, and audit logs.
 
-The most important part of the project is the inventory logic. For example, stock can be transferred from one warehouse location to another, and the backend checks that the user has access, the product matches, and there is enough available stock.
+The main problem I tried to solve is inventory control across several warehouse locations. The backend does not just store products. It checks roles, tenant access, available stock, reservations, transfers, and keeps an immutable transaction history so I can explain what changed in the database after each action.
 
-## What I Implemented
+## What Is Implemented
 
-- User registration and login
-- JWT access tokens
-- Refresh tokens
-- Logout with refresh token revocation
-- Protected endpoint for current user: `/api/auth/me`
-- Role-based access control
-- Tenants, which represent companies
+- Registration, login, refresh, logout, and `/api/auth/me`
+- JWT access tokens and refresh token revocation
+- Email verification and password reset endpoints
+- RBAC roles: `admin`, `tenant_manager`, `warehouse_operator`, `sales_agent`, `auditor`
+- Tenants as company accounts
 - Warehouse locations
-- Products
-- Inventory items
-- Stock adjustment
-- Stock transfer between warehouses
-- Orders with reservation and completion flow
-- Audit logs for important actions
-- Swagger documentation
-- Basic tests for auth, inventory, orders, RBAC, and business rules
+- Product catalog CRUD
+- Inventory adjustment
+- Atomic stock transfer between locations with `SELECT FOR UPDATE`
+- Sales order creation, reservation, completion, and cancellation
+- Supplier CRUD
+- Purchase order creation
+- Dead-stock decay background job
+- Reorder forecasting endpoint
+- Redis-backed email queue code
+- Audit logs for important business actions
+- Static frontend demo that calls the real backend API
+- Postman collection generated from the OpenAPI schema
 
-## Tech Stack
+## Stack
 
 - FastAPI
-- SQLModel
-- SQLite for local development
-- JWT for authentication
-- SlowAPI for rate limiting
-- Pytest for tests
+- SQLModel / SQLAlchemy ORM
+- PostgreSQL 15 in Docker
+- SQLite for quick local development
+- Redis for queue/rate-limit infrastructure
+- Docker Compose
+- Vanilla HTML/CSS/JS frontend
+- Pytest
 
-## Project Structure
+## Main Files
 
-The main files I work with are:
+- `main.py` starts the FastAPI app and connects routers.
+- `models.py` contains the database tables.
+- `database.py` creates the SQLModel engine and sessions.
+- `config.py` loads environment variables.
+- `auth_utils.py` handles password hashing, current user lookup, and role checks.
+- `jwt_utils.py` creates and verifies JWT tokens.
+- `email_service.py` queues and sends email jobs.
+- `worker.py` processes queued emails.
+- `routers/auth.py` contains auth, email verification, and password reset.
+- `routers/inventory.py` contains stock adjustment, transfer, transactions, and forecasting.
+- `routers/orders.py` contains sales order workflow.
+- `routers/suppliers.py` contains supplier and purchase order workflow.
+- `routers/jobs.py` contains demo/admin background job endpoints.
+- `frontend/` contains the browser demo.
 
-- `main.py` - starts the FastAPI app and connects all routers
-- `config.py` - stores settings from environment variables
-- `database.py` - creates the database engine and sessions
-- `models.py` - contains SQLModel database models
-- `auth_utils.py` - password hashing, current user check, and role checks
-- `jwt_utils.py` - creates and verifies JWT tokens
-- `routers/auth.py` - register, login, refresh, logout, me
-- `routers/inventory.py` - stock adjustment, transfer, inventory history
-- `routers/orders.py` - order creation, reservation, completion, cancellation
-- `routers/products.py` - product endpoints
-- `routers/locations.py` - warehouse location endpoints
-- `routers/users.py` - user management
-- `routers/audit.py` - audit log endpoints
-
-## How To Run
-
-From the project folder:
+## Local Run Without Docker
 
 ```powershell
 cd C:\Users\adile\fastapi-lab
 .\.venv\Scripts\python.exe -m uvicorn main:app --reload
 ```
 
-Then open:
+Open:
 
 ```text
 http://127.0.0.1:8000/docs
 ```
 
+## Full Stack With Docker Compose
+
+```powershell
+cd C:\Users\adile\fastapi-lab
+docker compose up --build
+```
+
+Backend:
+
+```text
+http://127.0.0.1:8000
+```
+
+Frontend:
+
+```text
+http://127.0.0.1:8080
+```
+
 ## Environment
 
-The real `.env` file is not committed to GitHub. I included `.env.example` to show what variables are needed.
+Copy `.env.example` to `.env` and set real values for deployment.
 
-For local testing I use:
+Important variables:
 
-```text
-DATABASE_URL=sqlite:///./fastapi_lab.db
-SECRET_KEY=change-me
-FRONTEND_URL=http://127.0.0.1:5173
-```
+- `DATABASE_URL`
+- `REDIS_URL`
+- `JWT_SECRET_KEY`
+- `JWT_REFRESH_SECRET_KEY`
+- `EMAIL_API_KEY`
+- `EMAIL_FROM_ADDRESS`
+- `EMAIL_VERIFICATION_REQUIRED`
+- `FRONTEND_URL`
+- `CORS_ORIGINS`
+- `ENVIRONMENT`
 
-## Main Demo Flow
+For production, set `ENVIRONMENT=production` and `EMAIL_VERIFICATION_REQUIRED=true`. The app refuses to boot if critical secrets are missing or email verification is disabled.
 
-For Postman defense I show this order:
+## Demo Flow
 
-1. `POST /api/auth/register`
-2. `POST /api/auth/login`
-3. `GET /api/auth/me`
-4. `POST /api/auth/refresh`
-5. `POST /api/auth/logout`
-6. `POST /api/inventory/transfer`
-
-The login response gives two tokens:
-
-- `access_token` - used in `Authorization: Bearer <token>`
-- `refresh_token` - used to get a new access token or to logout
-
-## Example Transfer Request
-
-Endpoint:
-
-```text
-POST /api/inventory/transfer
-```
-
-Body:
-
-```json
-{
-  "source_inventory_id": 1,
-  "destination_location_id": 2,
-  "product_id": 1,
-  "quantity": 1,
-  "reason": "Defense demo transfer"
-}
-```
-
-This endpoint checks:
-
-- source inventory exists
-- destination warehouse exists
-- user belongs to the correct tenant
-- product id matches the source inventory
-- available stock is enough
-
-If everything is valid, it subtracts quantity from the source inventory and adds it to the destination inventory.
+1. Register a user.
+2. Verify email if production verification is enabled.
+3. Login and save the access/refresh tokens.
+4. Call `/api/auth/me` with `Authorization: Bearer <access_token>`.
+5. Create warehouse locations and products.
+6. Adjust inventory to add stock.
+7. Transfer stock from one location to another.
+8. Create a sales order, reserve it, and complete it.
+9. Create a supplier and purchase order.
+10. Run the dead-stock job and check email queue status.
 
 ## Tests
-
-Run tests with:
 
 ```powershell
 cd C:\Users\adile\fastapi-lab
 .\.venv\Scripts\python.exe -m pytest test_leanstock.py tests -q
 ```
 
-Current result:
+Current local result:
 
 ```text
 17 passed
 ```
 
-## API Documentation
+## Deployment Notes
 
-FastAPI automatically generates Swagger docs:
+The repository includes `docker-compose.yml` for DeployRocks or another Docker Compose compatible host.
 
-```text
-http://127.0.0.1:8000/docs
-```
-
-I also included:
+For DeployRocks, configure production variables in the platform dashboard. Use service hostnames inside URLs:
 
 ```text
-openapi.yaml
+DATABASE_URL=postgresql://leanstock:leanstock_password@postgres:5432/leanstock
+REDIS_URL=redis://redis:6379/0
+EMAIL_VERIFICATION_REQUIRED=true
+CORS_ORIGINS=["https://your-frontend-domain.deployrocks.app"]
 ```
 
-## Notes
-
-This version is ready for local demonstration with Postman. Some production features, like real email verification, full Redis worker queue, and complete Alembic migration history, are planned for the next stage.
+After deployment, write the public frontend URL into `DEPLOYED_URL.txt` and the defense video into `VIDEO_LINK.txt`.

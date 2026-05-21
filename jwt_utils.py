@@ -1,6 +1,7 @@
 # File: jwt_utils.py (hardened)
 from jose import JWTError, jwt
 from datetime import datetime, timedelta
+from uuid import uuid4
 from config import settings
 
 def create_access_token(data: dict, expires_delta: timedelta | None = None):
@@ -9,6 +10,7 @@ def create_access_token(data: dict, expires_delta: timedelta | None = None):
     to_encode.update({
         "exp": expire,
         "iat": datetime.utcnow(),
+        "jti": uuid4().hex,
         "iss": "leanstock",
         "aud": "api-users",
         "type": "access"
@@ -23,6 +25,7 @@ def create_refresh_token(data: dict, expires_delta: timedelta | None = None):
     to_encode.update({
         "exp": expire,
         "iat": datetime.utcnow(),
+        "jti": uuid4().hex,
         "iss": "leanstock",
         "aud": "api-users",
         "type": "refresh"

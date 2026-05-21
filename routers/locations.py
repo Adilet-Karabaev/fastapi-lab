@@ -79,31 +79,6 @@ async def create_location(
     )
 
 
-@router.get("/{location_id}", response_model=LocationResponse)
-async def get_location(
-    location_id: int,
-    current_user: User = Depends(get_current_user),
-    session: Session = Depends(get_session),
-):
-    """Get location details"""
-    location = session.get(WarehouseLocation, location_id)
-    if not location:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
-    
-    # Verify tenant access
-    if current_user.tenant_id != location.tenant_id and current_user.role != UserRole.admin:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
-    
-    return LocationResponse(
-        location_id=location.location_id,
-        tenant_id=location.tenant_id,
-        name=location.name,
-        address=location.address,
-        active=location.active,
-        created_at=location.created_at.isoformat()
-    )
-
-
 @router.get("/tenant/{tenant_id}", response_model=List[LocationResponse])
 async def list_tenant_locations(
     tenant_id: int,
@@ -130,6 +105,31 @@ async def list_tenant_locations(
         )
         for loc in locations
     ]
+
+
+@router.get("/{location_id}", response_model=LocationResponse)
+async def get_location(
+    location_id: int,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """Get location details"""
+    location = session.get(WarehouseLocation, location_id)
+    if not location:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    
+    # Verify tenant access
+    if current_user.tenant_id != location.tenant_id and current_user.role != UserRole.admin:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
+    
+    return LocationResponse(
+        location_id=location.location_id,
+        tenant_id=location.tenant_id,
+        name=location.name,
+        address=location.address,
+        active=location.active,
+        created_at=location.created_at.isoformat()
+    )
 
 
 @router.patch("/{location_id}", response_model=LocationResponse)
@@ -186,5 +186,4 @@ async def update_location(
         active=location.active,
         created_at=location.created_at.isoformat()
     )
-
 

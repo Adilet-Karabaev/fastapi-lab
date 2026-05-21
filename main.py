@@ -4,7 +4,7 @@ from fastapi.responses import JSONResponse
 from datetime import datetime
 from contextlib import asynccontextmanager
 from database import create_db_and_tables
-from routers import users, auth, tenants, locations, products, inventory, orders, audit, jobs
+from routers import users, auth, tenants, locations, products, inventory, orders, audit, jobs, suppliers
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
@@ -74,6 +74,7 @@ app.include_router(locations.router, prefix='/api')
 app.include_router(products.router, prefix='/api')
 app.include_router(inventory.router, prefix='/api')
 app.include_router(orders.router, prefix='/api')
+app.include_router(suppliers.router, prefix='/api')
 app.include_router(audit.router, prefix='/api')
 app.include_router(users.router, prefix='/api')
 app.include_router(jobs.router, prefix='/api')

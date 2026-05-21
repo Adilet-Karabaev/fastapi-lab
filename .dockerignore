@@ -1,0 +1,15 @@
+.git
+.venv
+venv
+.venv*
+__pycache__
+*.pyc
+.pytest_cache
+.env
+*.db
+*.sqlite
+*.sqlite3
+uploads
+FinalProject_Specs.zip
+postman
+frontend
