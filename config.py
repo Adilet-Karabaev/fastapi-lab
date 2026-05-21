@@ -116,12 +116,16 @@ class Settings(BaseSettings):
             missing = []
             if not self.SECRET_KEY or self.SECRET_KEY == "change-me-in-env-do-not-use-in-production":
                 missing.append("JWT_SECRET_KEY")
-            if not self.JWT_REFRESH_SECRET_KEY:
+            if not self.JWT_REFRESH_SECRET_KEY or self.JWT_REFRESH_SECRET_KEY == "change-me-refresh-secret":
                 missing.append("JWT_REFRESH_SECRET_KEY")
             if not self.EMAIL_API_KEY:
                 missing.append("EMAIL_API_KEY")
+            if not self.EMAIL_FROM_ADDRESS or self.EMAIL_FROM_ADDRESS in {"noreply@example.com", "no-reply@example.com"}:
+                missing.append("EMAIL_FROM_ADDRESS")
             if not self.EMAIL_VERIFICATION_REQUIRED:
                 missing.append("EMAIL_VERIFICATION_REQUIRED=true")
+            if "*" in self.CORS_ORIGINS:
+                missing.append("CORS_ORIGINS without wildcard")
             if missing:
                 raise ValueError(f"Missing required production environment variables: {', '.join(missing)}")
     

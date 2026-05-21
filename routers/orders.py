@@ -2,6 +2,7 @@
 from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlmodel import Session, select
 from auth_utils import get_current_user, require_role
+from config import settings
 from database import get_session
 from models import (
     Order, OrderLine, OrderStatus, InventoryItem, Product,
@@ -9,9 +10,47 @@ from models import (
 )
 from pydantic import BaseModel, Field
 from typing import Optional, List
-from datetime import datetime
+from datetime import datetime, timedelta
+
+try:
+    from redis import Redis
+except ImportError:
+    Redis = None
 
 router = APIRouter(prefix="/orders", tags=["orders"])
+
+RESERVATION_TTL_SECONDS = 15 * 60
+
+
+def _redis_client():
+    if Redis is None:
+        return None
+    try:
+        client = Redis.from_url(settings.REDIS_URL, decode_responses=True)
+        client.ping()
+        return client
+    except Exception:
+        return None
+
+
+def _acquire_order_lock(order_id: int) -> tuple[object, str | None]:
+    """Use Redis as a short checkout mutex when Redis is available."""
+    client = _redis_client()
+    if client is None:
+        return None, None
+    lock_key = f"leanstock:order-lock:{order_id}"
+    acquired = client.set(lock_key, "1", nx=True, ex=30)
+    if not acquired:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Order is already being processed. Please retry.",
+        )
+    return client, lock_key
+
+
+def _release_order_lock(client: object, lock_key: str | None) -> None:
+    if client is not None and lock_key:
+        client.delete(lock_key)
 
 
 class OrderLineItem(BaseModel):
@@ -134,73 +173,87 @@ async def reserve_stock(
     Reserve stock for all lines in an order using atomic operation.
     COMPLEXITY_REQ_2: Atomic inventory reservation preventing overselling
     """
-    order = session.get(Order, order_id)
-    if not order:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
-    
-    # Verify tenant and status
-    if current_user.tenant_id != order.tenant_id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
-    
-    if order.status != OrderStatus.draft:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"Cannot reserve for order in {order.status.value} status"
+    lock_client, lock_key = _acquire_order_lock(order_id)
+    try:
+        order = session.get(Order, order_id)
+        if not order:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+
+        # Verify tenant and status
+        if current_user.tenant_id != order.tenant_id:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
+
+        if order.status != OrderStatus.draft:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Cannot reserve for order in {order.status.value} status"
+            )
+
+        # Check availability and lock rows for all items
+        items_to_reserve = []
+        for line in order.order_lines:
+            inventory = session.exec(
+                select(InventoryItem)
+                .where(
+                    InventoryItem.product_id == line.product_id,
+                    InventoryItem.location_id == order.location_id
+                )
+                .with_for_update()
+            ).first()
+
+            if not inventory:
+                session.rollback()
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=f"Product {line.product_id} not available at location"
+                )
+
+            available = inventory.on_hand_quantity - inventory.reserved_quantity
+            if available < line.quantity:
+                session.rollback()
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=f"Insufficient stock for product {line.product_id}. Available: {available}, Requested: {line.quantity}"
+                )
+
+            items_to_reserve.append((inventory, line.quantity))
+
+        # All checks passed, execute reservation
+        for inventory, quantity in items_to_reserve:
+            inventory.reserved_quantity += quantity
+            session.add(inventory)
+
+        # Update order status with a TTL so the release job can free stale reservations.
+        order.status = OrderStatus.reserved
+        order.reserved_expires_at = datetime.utcnow() + timedelta(seconds=RESERVATION_TTL_SECONDS)
+        order.updated_at = datetime.utcnow()
+        session.add(order)
+        session.commit()
+
+        # Audit log
+        audit = AuditLog(
+            tenant_id=order.tenant_id,
+            user_id=current_user.user_id,
+            order_id=order.order_id,
+            action="UPDATE",
+            entity_type="Order",
+            entity_id=order.order_id,
+            changes={
+                "status": (OrderStatus.draft.value, OrderStatus.reserved.value),
+                "reserved_expires_at": order.reserved_expires_at.isoformat(),
+            }
         )
-    
-    # Check availability and lock rows for all items
-    items_to_reserve = []
-    for line in order.order_lines:
-        inventory = session.exec(
-            select(InventoryItem)
-            .where(
-                InventoryItem.product_id == line.product_id,
-                InventoryItem.location_id == order.location_id
-            )
-            .with_for_update()
-        ).first()
-        
-        if not inventory:
-            session.rollback()
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=f"Product {line.product_id} not available at location"
-            )
-        
-        available = inventory.on_hand_quantity - inventory.reserved_quantity
-        if available < line.quantity:
-            session.rollback()
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=f"Insufficient stock for product {line.product_id}. Available: {available}, Requested: {line.quantity}"
-            )
-        
-        items_to_reserve.append((inventory, line.quantity))
-    
-    # All checks passed, execute reservation
-    for inventory, quantity in items_to_reserve:
-        inventory.reserved_quantity += quantity
-        session.add(inventory)
-    
-    # Update order status
-    order.status = OrderStatus.reserved
-    session.add(order)
-    session.commit()
-    
-    # Audit log
-    audit = AuditLog(
-        tenant_id=order.tenant_id,
-        user_id=current_user.user_id,
-        order_id=order.order_id,
-        action="UPDATE",
-        entity_type="Order",
-        entity_id=order.order_id,
-        changes={"status": (OrderStatus.draft.value, OrderStatus.reserved.value)}
-    )
-    session.add(audit)
-    session.commit()
-    
-    return {"status": "reserved", "order_id": order.order_id}
+        session.add(audit)
+        session.commit()
+
+        return {
+            "status": "reserved",
+            "order_id": order.order_id,
+            "reservation_ttl_seconds": RESERVATION_TTL_SECONDS,
+            "reserved_expires_at": order.reserved_expires_at.isoformat(),
+        }
+    finally:
+        _release_order_lock(lock_client, lock_key)
 
 
 @router.post("/{order_id}/complete", response_model=dict, status_code=status.HTTP_200_OK)
@@ -224,6 +277,12 @@ async def complete_order(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Only reserved orders can be completed"
+        )
+
+    if order.reserved_expires_at and order.reserved_expires_at < datetime.utcnow():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Reservation expired. Release and reserve the order again.",
         )
     
     # Fulfill each line
@@ -259,6 +318,8 @@ async def complete_order(
     
     # Update order status
     order.status = OrderStatus.completed
+    order.reserved_expires_at = None
+    order.updated_at = datetime.utcnow()
     session.add(order)
     session.commit()
     
@@ -314,7 +375,10 @@ async def cancel_order(
                 inventory.reserved_quantity -= line.quantity
                 session.add(inventory)
     
+    previous_status = order.status.value
     order.status = OrderStatus.cancelled
+    order.reserved_expires_at = None
+    order.updated_at = datetime.utcnow()
     session.add(order)
     session.commit()
     
@@ -325,7 +389,7 @@ async def cancel_order(
         action="UPDATE",
         entity_type="Order",
         entity_id=order.order_id,
-        changes={"status": (order.status.value, OrderStatus.cancelled.value)}
+        changes={"status": (previous_status, OrderStatus.cancelled.value)}
     )
     session.add(audit)
     session.commit()

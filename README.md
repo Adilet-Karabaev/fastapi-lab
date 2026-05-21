@@ -7,7 +7,7 @@ The main problem I tried to solve is inventory control across several warehouse 
 ## What Is Implemented
 
 - Registration, login, refresh, logout, and `/api/auth/me`
-- JWT access tokens and refresh token revocation
+- JWT access tokens and refresh token rotation/revocation
 - Email verification and password reset endpoints
 - RBAC roles: `admin`, `tenant_manager`, `warehouse_operator`, `sales_agent`, `auditor`
 - Tenants as company accounts
@@ -15,12 +15,12 @@ The main problem I tried to solve is inventory control across several warehouse 
 - Product catalog CRUD
 - Inventory adjustment
 - Atomic stock transfer between locations with `SELECT FOR UPDATE`
-- Sales order creation, reservation, completion, and cancellation
+- Sales order creation, Redis-locked reservation with TTL, completion, cancellation, and expired reservation release
 - Supplier CRUD
 - Purchase order creation
-- Dead-stock decay background job
+- Dead-stock decay background job and reservation release job
 - Reorder forecasting endpoint
-- Redis-backed email queue code
+- Redis-backed email queue code with completed/failed queue visibility
 - Audit logs for important business actions
 - Static frontend demo that calls the real backend API
 - Postman collection generated from the OpenAPI schema
@@ -115,7 +115,7 @@ For production, set `ENVIRONMENT=production` and `EMAIL_VERIFICATION_REQUIRED=tr
 7. Transfer stock from one location to another.
 8. Create a sales order, reserve it, and complete it.
 9. Create a supplier and purchase order.
-10. Run the dead-stock job and check email queue status.
+10. Run the dead-stock job, release expired reservations, and check email queue status.
 
 ## Tests
 
@@ -130,6 +130,12 @@ Current local result:
 17 passed
 ```
 
+If `pytest` is missing locally, install the project dependencies first:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
 ## Deployment Notes
 
 The repository includes `docker-compose.yml` for DeployRocks or another Docker Compose compatible host.
@@ -142,5 +148,10 @@ REDIS_URL=redis://redis:6379/0
 EMAIL_VERIFICATION_REQUIRED=true
 CORS_ORIGINS=["https://your-frontend-domain.deployrocks.app"]
 ```
+
+The worker container processes Redis email jobs and starts the scheduled jobs:
+
+- dead-stock decay every 72 hours
+- expired reservation release every 5 minutes
 
 After deployment, write the public frontend URL into `DEPLOYED_URL.txt` and the defense video into `VIDEO_LINK.txt`.

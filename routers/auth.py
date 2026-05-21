@@ -209,6 +209,9 @@ async def refresh(
     if not db_token or db_token.expires_at < datetime.utcnow():
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Refresh token expired or revoked")
 
+    db_token.revoked = True
+    session.add(db_token)
+
     new_access_token = create_access_token(
         {
             "sub": str(user.user_id),
@@ -217,10 +220,28 @@ async def refresh(
             "tenant_id": str(user.tenant_id),
         }
     )
+    new_refresh_token = create_refresh_token(
+        {
+            "sub": str(user.user_id),
+            "email": user.email,
+            "role": user.role.value,
+            "tenant_id": str(user.tenant_id),
+        }
+    )
+
+    session.add(
+        RefreshToken(
+            user_id=user.user_id,
+            token_hash=hash_token(new_refresh_token),
+            expires_at=datetime.utcnow() + timedelta(days=settings.JWT_REFRESH_TOKEN_EXPIRE_DAYS),
+            revoked=False,
+        )
+    )
+    session.commit()
 
     return TokenResponse(
         access_token=new_access_token,
-        refresh_token=payload.refresh_token,
+        refresh_token=new_refresh_token,
         token_type="bearer",
         expires_in=30 * 60,
     )

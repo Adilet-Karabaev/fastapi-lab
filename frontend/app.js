@@ -201,4 +201,5 @@ $("reserveOrderBtn").onclick = () => request(`/api/orders/${$("orderId").value}/
 $("completeOrderBtn").onclick = () => request(`/api/orders/${$("orderId").value}/complete`, { method: "POST" });
 $("auditBtn").onclick = () => request("/api/audit/summary");
 $("jobBtn").onclick = () => request("/api/jobs/dead-stock-decay", { method: "POST" });
+$("releaseReservationsBtn").onclick = () => request("/api/jobs/reservations/release-expired", { method: "POST" });
 $("queueStatusBtn").onclick = () => request("/api/jobs/email-queue/status");

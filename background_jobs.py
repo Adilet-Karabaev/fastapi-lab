@@ -7,7 +7,7 @@ COMPLEXITY_REQ_3: Dead stock decay with configurable rules
 """
 from datetime import datetime, timedelta
 from sqlmodel import Session, select
-from models import InventoryItem, InventoryTransaction, Tenant
+from models import InventoryItem, InventoryTransaction, Order, OrderStatus, Tenant
 from database import create_db_and_tables, engine
 from config import settings
 import logging
@@ -111,6 +111,58 @@ def apply_dead_stock_decay():
         }
 
 
+def release_expired_reservations():
+    """Release reserved quantities for orders whose checkout reservation TTL expired."""
+    try:
+        with Session(engine) as session:
+            expired_orders = session.exec(
+                select(Order).where(
+                    Order.status == OrderStatus.reserved,
+                    Order.reserved_expires_at != None,
+                    Order.reserved_expires_at < datetime.utcnow(),
+                )
+            ).all()
+
+            released_orders = 0
+            released_units = 0.0
+            for order in expired_orders:
+                for line in order.order_lines:
+                    inventory = session.exec(
+                        select(InventoryItem)
+                        .where(
+                            InventoryItem.product_id == line.product_id,
+                            InventoryItem.location_id == order.location_id,
+                        )
+                        .with_for_update()
+                    ).first()
+                    if inventory:
+                        inventory.reserved_quantity = max(0.0, inventory.reserved_quantity - line.quantity)
+                        inventory.updated_at = datetime.utcnow()
+                        session.add(inventory)
+                        released_units += line.quantity
+
+                order.status = OrderStatus.cancelled
+                order.reserved_expires_at = None
+                order.updated_at = datetime.utcnow()
+                session.add(order)
+                released_orders += 1
+
+            session.commit()
+            return {
+                "status": "success",
+                "released_orders": released_orders,
+                "released_units": released_units,
+                "timestamp": datetime.utcnow().isoformat(),
+            }
+    except Exception as e:
+        logger.error(f"Error releasing expired reservations: {str(e)}", exc_info=True)
+        return {
+            "status": "error",
+            "error": str(e),
+            "timestamp": datetime.utcnow().isoformat(),
+        }
+
+
 def start_scheduler():
     """Initialize and start the APScheduler background scheduler"""
     from apscheduler.schedulers.background import BackgroundScheduler
@@ -124,6 +176,14 @@ def start_scheduler():
         hours=DECAY_CHECK_INTERVAL_HOURS,
         id='dead_stock_decay',
         name='Dead Stock Decay Job',
+        replace_existing=True
+    )
+    scheduler.add_job(
+        release_expired_reservations,
+        'interval',
+        minutes=5,
+        id='release_expired_reservations',
+        name='Release Expired Reservations Job',
         replace_existing=True
     )
     
@@ -140,3 +200,8 @@ def start_scheduler():
 async def trigger_decay_job_manual() -> dict:
     """Manually trigger the decay job (for testing/admin)"""
     return apply_dead_stock_decay()
+
+
+async def trigger_release_expired_reservations_manual() -> dict:
+    """Manually release expired reservations (for testing/admin)."""
+    return release_expired_reservations()

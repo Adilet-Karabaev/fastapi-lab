@@ -973,6 +973,8 @@ paths:
       - orders
       summary: Reserve Stock
       description: 'Reserve stock for all lines in an order using atomic operation.
+        The reservation is protected by a Redis checkout lock when Redis is available
+        and receives a 15 minute TTL.
 
         COMPLEXITY_REQ_2: Atomic inventory reservation preventing overselling'
       operationId: reserve_stock_api_orders__order_id__reserve_post
@@ -1645,6 +1647,24 @@ paths:
                 additionalProperties: true
                 type: object
                 title: Response Run Dead Stock Decay Api Jobs Dead Stock Decay Post
+      security:
+      - HTTPBearer: []
+  /api/jobs/reservations/release-expired:
+    post:
+      tags:
+      - background-jobs
+      summary: Release Expired Reservations
+      description: Manually release expired checkout reservations for defense/demo.
+      operationId: release_expired_reservations_api_jobs_reservations_release_expired_post
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties: true
+                type: object
+                title: Response Release Expired Reservations Api Jobs Reservations Release Expired Post
       security:
       - HTTPBearer: []
   /api/jobs/email-queue/status:

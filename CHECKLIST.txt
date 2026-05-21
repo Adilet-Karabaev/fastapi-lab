@@ -7,14 +7,18 @@ Final Project Self-Verification Checklist
 [x] Backend tests run with pytest
 [x] Swagger UI is available at /docs
 [x] Auth endpoints exist: register, login, me, refresh, logout
+[x] Refresh token rotation is implemented
 [x] Email verification endpoints exist
 [x] Password reset endpoints exist
 [x] Redis-backed email queue code exists
 [x] Background job endpoints exist
+[x] Worker starts email processing and scheduled jobs
 [x] Product catalog CRUD exists
 [x] Warehouse location endpoints exist
 [x] Inventory adjustment exists
 [x] Atomic inventory transfer exists with SELECT FOR UPDATE
+[x] Checkout reservation uses Redis lock when Redis is available
+[x] Reservation TTL and expired reservation release job exist
 [x] Dead-stock decay job exists
 [x] Forecast/reorder suggestion endpoint exists
 [x] Supplier endpoints exist

@@ -189,6 +189,7 @@ class Order(SQLModel, table=True):
     total_amount: float = Field(default=0.0, ge=0)
     
     notes: Optional[str] = None
+    reserved_expires_at: Optional[datetime] = Field(default=None, index=True)
     created_at: datetime = Field(default_factory=datetime.utcnow, index=True)
     updated_at: datetime = Field(default_factory=datetime.utcnow)
 

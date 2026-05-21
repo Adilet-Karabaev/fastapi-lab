@@ -239,6 +239,23 @@ class TestAuthentication:
         assert queued_emails
         assert queued_emails[0]["event_type"] == "auth.password_reset"
 
+    def test_refresh_rotates_refresh_token(self, client: TestClient, test_user: User):
+        """Refresh endpoint must revoke the old refresh token and issue a new one."""
+        login_response = client.post("/api/auth/login", json={
+            "email": test_user.email,
+            "password": "TestPassword123!",
+        })
+        assert login_response.status_code == 200
+        old_refresh = login_response.json()["refresh_token"]
+
+        refresh_response = client.post("/api/auth/refresh", json={"refresh_token": old_refresh})
+        assert refresh_response.status_code == 200
+        new_refresh = refresh_response.json()["refresh_token"]
+        assert new_refresh != old_refresh
+
+        replay_response = client.post("/api/auth/refresh", json={"refresh_token": old_refresh})
+        assert replay_response.status_code == 401
+
         confirm = client.post("/api/auth/password-reset/confirm", json={
             "token": "fixed-reset-token",
             "new_password": "NewSecurePass123!",
@@ -460,7 +477,10 @@ class TestOrders:
             headers=auth_headers
         )
         assert response.status_code == 200
-        assert response.json()["status"] == "reserved"
+        data = response.json()
+        assert data["status"] == "reserved"
+        assert data["reservation_ttl_seconds"] == 900
+        assert data["reserved_expires_at"]
 
 
 class TestSupplierWorkflow:

@@ -1,14 +1,16 @@
 # Migrations
 
-This directory is reserved for Alembic migration history.
+This directory contains the Alembic migration history for the final schema.
 
-For final submission, generate real migrations with:
+Run migrations locally or in production with:
 
 ```powershell
 cd C:\Users\adile\fastapi-lab
-.\.venv\Scripts\python.exe -m alembic init migrations
-.\.venv\Scripts\python.exe -m alembic revision --autogenerate -m "initial schema"
 .\.venv\Scripts\python.exe -m alembic upgrade head
 ```
 
-The current local defense database was created from SQLModel metadata for speed. Final grading expects migration files that reproduce the schema from an empty database.
+Create future schema changes with:
+
+```powershell
+.\.venv\Scripts\python.exe -m alembic revision --autogenerate -m "describe change"
+```

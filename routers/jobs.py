@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends
 
 from auth_utils import require_role
-from background_jobs import trigger_decay_job_manual
+from background_jobs import trigger_decay_job_manual, trigger_release_expired_reservations_manual
 from email_service import email_queue_status, process_email_once
 from models import User, UserRole
 
@@ -15,6 +15,14 @@ async def run_dead_stock_decay(
 ):
     """Manually trigger the dead-stock decay job for defense/demo."""
     return await trigger_decay_job_manual()
+
+
+@router.post("/reservations/release-expired", response_model=dict)
+async def release_expired_reservations(
+    current_user: User = Depends(require_role(UserRole.admin)),
+):
+    """Manually release expired checkout reservations for defense/demo."""
+    return await trigger_release_expired_reservations_manual()
 
 
 @router.get("/email-queue/status", response_model=dict)
