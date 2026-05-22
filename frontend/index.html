@@ -7,85 +7,99 @@
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
-    <header>
+    <header class="topbar">
       <div>
-        <h1>LeanStock Demo</h1>
-        <p>FastAPI inventory backend demo UI</p>
+        <h1>LeanStock</h1>
+        <p>Inventory, orders, suppliers, background jobs</p>
       </div>
-      <label>
+      <label class="api-field">
         API URL
-        <input id="apiBase" value="http://127.0.0.1:8000" />
+        <input id="apiBase" />
       </label>
     </header>
 
     <main>
+      <section class="status-panel">
+        <div>
+          <span class="label">Session</span>
+          <strong id="sessionStatus">Not signed in</strong>
+        </div>
+        <div>
+          <span class="label">Tenant</span>
+          <strong id="tenantStatus">-</strong>
+        </div>
+        <div>
+          <span class="label">Last Action</span>
+          <strong id="lastAction">Ready</strong>
+        </div>
+      </section>
+
+      <section class="primary-panel">
+        <div>
+          <h2>One Click Defense Demo</h2>
+          <p>Runs a complete backend workflow against the live API and fills every ID below.</p>
+        </div>
+        <button id="runDemoBtn" class="primary">Run Full Demo</button>
+      </section>
+
       <section>
         <h2>Auth</h2>
         <div class="grid">
-          <label>Email <input id="email" value="user@example.com" /></label>
+          <label>Email <input id="email" /></label>
           <label>Password <input id="password" type="password" value="StrongPassword123" /></label>
-          <label>Email Token <input id="verifyToken" value="" /></label>
-          <label>Reset Token <input id="resetToken" value="" /></label>
+          <label>Email Token <input id="verifyToken" /></label>
+          <label>Reset Token <input id="resetToken" /></label>
         </div>
         <div class="actions">
           <button id="registerBtn">Register</button>
-          <button id="verifyBtn">Verify Email</button>
           <button id="loginBtn">Login</button>
-          <button id="passwordResetBtn">Request Reset</button>
-          <button id="passwordResetConfirmBtn">Confirm Reset</button>
           <button id="meBtn">Me</button>
           <button id="refreshBtn">Refresh</button>
           <button id="logoutBtn">Logout</button>
+          <button id="verifyBtn">Verify Email</button>
+          <button id="passwordResetBtn">Request Reset</button>
+          <button id="passwordResetConfirmBtn">Confirm Reset</button>
         </div>
       </section>
 
       <section>
-        <h2>Core Inventory Workflow</h2>
+        <h2>Catalog, Warehouses, Inventory</h2>
         <div class="grid">
-          <label>Source Inventory ID <input id="sourceInventoryId" value="1" /></label>
-          <label>Destination Location ID <input id="destinationLocationId" value="2" /></label>
-          <label>Product ID <input id="productId" value="1" /></label>
-          <label>Quantity <input id="quantity" value="1" /></label>
+          <label>Tenant ID <input id="tenantId" /></label>
+          <label>Main Location ID <input id="locationId" /></label>
+          <label>Destination Location ID <input id="destinationLocationId" /></label>
+          <label>Product ID <input id="productId" /></label>
+          <label>Inventory ID <input id="sourceInventoryId" /></label>
+          <label>Quantity <input id="quantity" value="2" /></label>
         </div>
         <div class="actions">
-          <button id="inventoryByLocationBtn">List Source Location Inventory</button>
+          <button id="createLocationBtn">Create Warehouses</button>
+          <button id="createProductBtn">Create Product</button>
+          <button id="createInventoryBtn">Create Inventory</button>
           <button id="adjustBtn">Adjust Stock +5</button>
           <button id="transferBtn">Transfer Stock</button>
+          <button id="inventoryByLocationBtn">List Inventory</button>
           <button id="transactionsBtn">Transaction History</button>
-          <button id="forecastBtn">Forecast Reorder</button>
+          <button id="forecastBtn">Forecast</button>
         </div>
       </section>
 
       <section>
-        <h2>Catalog And Locations</h2>
+        <h2>Orders, Suppliers, Jobs</h2>
         <div class="grid">
-          <label>Tenant ID <input id="tenantId" value="1" /></label>
-          <label>Location ID <input id="locationId" value="1" /></label>
-        </div>
-        <div class="actions">
-          <button id="tenantsBtn">List Tenants</button>
-          <button id="locationsBtn">List Locations</button>
-          <button id="productsBtn">List Products</button>
-          <button id="createProductBtn">Create Product</button>
-        </div>
-      </section>
-
-      <section>
-        <h2>Orders And Audit</h2>
-        <div class="grid">
-          <label>Order ID <input id="orderId" value="1" /></label>
-          <label>Supplier ID <input id="supplierId" value="1" /></label>
+          <label>Supplier ID <input id="supplierId" /></label>
           <label>Supplier Email <input id="supplierEmail" value="supplier@example.com" /></label>
+          <label>Order ID <input id="orderId" /></label>
         </div>
         <div class="actions">
           <button id="createSupplierBtn">Create Supplier</button>
-          <button id="listSuppliersBtn">List Suppliers</button>
           <button id="purchaseOrderBtn">Create Purchase Order</button>
-          <button id="createOrderBtn">Create Order</button>
+          <button id="createOrderBtn">Create Sales Order</button>
           <button id="reserveOrderBtn">Reserve Order</button>
           <button id="completeOrderBtn">Complete Order</button>
+          <button id="listSuppliersBtn">List Suppliers</button>
           <button id="auditBtn">Audit Summary</button>
-          <button id="jobBtn">Run Dead Stock Job</button>
+          <button id="jobBtn">Dead Stock Job</button>
           <button id="releaseReservationsBtn">Release Expired Reservations</button>
           <button id="queueStatusBtn">Email Queue Status</button>
         </div>
@@ -93,7 +107,7 @@
 
       <section>
         <h2>Response</h2>
-        <pre id="output">Ready.</pre>
+        <pre id="output">Loading frontend...</pre>
       </section>
     </main>
 

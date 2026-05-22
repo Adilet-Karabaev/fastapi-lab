@@ -1,1 +1,1 @@
-TODO: paste deployed frontend URL here
+https://fastapi-lab-1.onrender.com

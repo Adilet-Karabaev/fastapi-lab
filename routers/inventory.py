@@ -27,6 +27,13 @@ class InventoryItemResponse(BaseModel):
     created_at: str
 
 
+class InventoryItemCreate(BaseModel):
+    tenant_id: int
+    location_id: int
+    product_id: int
+    initial_quantity: float = Field(default=0.0, ge=0)
+
+
 class StockAdjustmentRequest(BaseModel):
     inventory_item_id: int
     quantity_change: float = Field(..., description="Positive for receipt, negative for adjustment")
@@ -51,6 +58,74 @@ class ReorderSuggestion(BaseModel):
     average_daily_sales: float
     days_of_cover: float
     recommended_reorder_quantity: float
+
+
+@router.post("/items", response_model=InventoryItemResponse, status_code=status.HTTP_201_CREATED)
+async def create_inventory_item(
+    payload: InventoryItemCreate,
+    current_user: User = Depends(require_role(UserRole.warehouse_operator, UserRole.admin)),
+    session: Session = Depends(get_session),
+):
+    """Create or return an inventory row for a tenant/location/product demo workflow."""
+    if current_user.tenant_id != payload.tenant_id and current_user.role != UserRole.admin:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
+
+    location = session.get(WarehouseLocation, payload.location_id)
+    if not location or location.tenant_id != payload.tenant_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Location not found")
+
+    product = session.get(Product, payload.product_id)
+    if not product or product.tenant_id != payload.tenant_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
+
+    item = session.exec(
+        select(InventoryItem).where(
+            InventoryItem.tenant_id == payload.tenant_id,
+            InventoryItem.location_id == payload.location_id,
+            InventoryItem.product_id == payload.product_id,
+        )
+    ).first()
+
+    if not item:
+        item = InventoryItem(
+            tenant_id=payload.tenant_id,
+            location_id=payload.location_id,
+            product_id=payload.product_id,
+            on_hand_quantity=payload.initial_quantity,
+            reserved_quantity=0.0,
+            last_received_at=datetime.utcnow() if payload.initial_quantity > 0 else None,
+        )
+        session.add(item)
+        session.flush()
+
+        if payload.initial_quantity > 0:
+            session.add(
+                InventoryTransaction(
+                    tenant_id=payload.tenant_id,
+                    inventory_item_id=item.inventory_item_id,
+                    user_id=current_user.user_id,
+                    transaction_type="RECEIPT",
+                    quantity_change=payload.initial_quantity,
+                    previous_quantity=0.0,
+                    new_quantity=payload.initial_quantity,
+                    reference_type="initial_stock",
+                    notes="Initial inventory created from frontend demo",
+                )
+            )
+        session.commit()
+        session.refresh(item)
+
+    return InventoryItemResponse(
+        inventory_item_id=item.inventory_item_id,
+        tenant_id=item.tenant_id,
+        location_id=item.location_id,
+        product_id=item.product_id,
+        on_hand_quantity=item.on_hand_quantity,
+        reserved_quantity=item.reserved_quantity,
+        days_in_inventory=item.days_in_inventory,
+        discount_percentage=item.discount_percentage,
+        created_at=item.created_at.isoformat(),
+    )
 
 
 @router.get("/item/{inventory_item_id}", response_model=InventoryItemResponse)
